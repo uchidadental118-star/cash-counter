@@ -1,0 +1,139 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>金庫管理 試験アプリ</title>
+
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f2f4f7;
+      text-align: center;
+      margin: 0;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 24px;
+      margin-bottom: 5px;
+    }
+
+    .version {
+      color: #777;
+      font-size: 14px;
+      margin-bottom: 20px;
+    }
+
+    video {
+      width: 100%;
+      max-width: 800px;
+      aspect-ratio: 4 / 3;
+      background: #222;
+      border-radius: 12px;
+      object-fit: contain;
+    }
+
+    button {
+      font-size: 20px;
+      padding: 16px 30px;
+      margin: 15px 5px;
+      border: none;
+      border-radius: 10px;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+    }
+
+    #startButton {
+      background: #2374c6;
+    }
+
+    #stopButton {
+      background: #666;
+    }
+
+    #status {
+      font-size: 18px;
+      font-weight: bold;
+      margin: 15px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>金庫管理 試験アプリ</h1>
+  <div class="version">Ver.0.1 カメラ起動テスト</div>
+
+  <video id="camera" autoplay playsinline muted></video>
+
+  <div id="status">カメラ停止中</div>
+
+  <button id="startButton" onclick="startCamera()">
+    カメラ起動
+  </button>
+
+  <button id="stopButton" onclick="stopCamera()" disabled>
+    カメラ停止
+  </button>
+
+  <script>
+    let stream = null;
+
+    const video = document.getElementById("camera");
+    const status = document.getElementById("status");
+    const startButton = document.getElementById("startButton");
+    const stopButton = document.getElementById("stopButton");
+
+    async function startCamera() {
+      startButton.disabled = true;
+      status.textContent = "カメラ起動中...";
+      status.style.color = "#555";
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        status.textContent = "カメラ起動成功";
+        status.style.color = "green";
+        stopButton.disabled = false;
+
+      } catch (error) {
+        stopCamera();
+        status.textContent = "カメラ起動エラー：" + error.message;
+        status.style.color = "red";
+      }
+    }
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+
+      video.srcObject = null;
+      status.textContent = "カメラ停止中";
+      status.style.color = "#555";
+
+      startButton.disabled = false;
+      stopButton.disabled = true;
+    }
+  </script>
+
+</body>
+</html>
