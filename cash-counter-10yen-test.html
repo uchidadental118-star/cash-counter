@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v8</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+</style></head><body><h1>硬貨の境界線テスト v9</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -95,6 +95,39 @@ function autoSilverTop(pixels,w,h,bottom){
   return first<0?null:Math.max(0,first-2);
  }
  return null;
+}
+
+function shoulderTop(pixels,w,bottom){
+ // 収納部の目盛りが中央にあっても、硬貨の側面は左右の帯まで明るくなる。
+ const columns=[[.19,.34],[.66,.81]];
+ const levels=columns.map(([left,right])=>Array.from({length:bottom},(_,y)=>{
+  const a=Math.floor(left*w),b=Math.ceil(right*w);
+  let sum=0;
+  for(let x=a;x<b;x++){
+   const p=(y*w+x)*4;
+   sum+=.299*pixels[p]+.587*pixels[p+1]+.114*pixels[p+2];
+  }
+  return sum/(b-a);
+ }));
+ const window=Math.max(7,Math.round(bottom*.032));
+ if(bottom<window*6)return null;
+ const references=levels.map(rows=>{
+  const sample=rows.slice(Math.floor(bottom*.57),Math.floor(bottom*.90)).sort((a,b)=>a-b);
+  return sample[Math.floor(sample.length*.42)];
+ });
+ const mean=(rows,a,b)=>rows.slice(a,b).reduce((sum,value)=>sum+value,0)/(b-a);
+ let best=null;
+ for(let y=window;y+3*window<bottom;y++){
+  const sides=levels.map((rows,i)=>{
+   const before=mean(rows,y-window,y),after=mean(rows,y,y+window);
+   const threshold=references[i]*.72;
+   const following=rows.slice(y,y+3*window).filter(value=>value>=threshold).length;
+   return before<threshold && after>=threshold && following>=2*window ? after-before : 0;
+  });
+  const score=Math.min(...sides);
+  if(score>=20&&(!best||score>best.score))best={y,score};
+ }
+ return best?.y??null;
 }
 
 function trace(gray,w,h,silver=false){
@@ -226,10 +259,15 @@ view.onpointerup=e=>{
  const bottom=silver?(silverBounds(pixels,cw,ch)?.[1]??null):null;
  selection={box:[x,y,w,h],pixels,cw,ch,silver,bottom};
  if(silver && bottom!==null){
-  const top=autoSilverTop(pixels,cw,ch,bottom);
-  if(top!==null && top<bottom-55){
-   analyzeSelection(top,true);
-   if(!status.textContent.startsWith('未判定'))return;
+  const tops=[autoSilverTop(pixels,cw,ch,bottom),shoulderTop(pixels,cw,bottom)];
+  // 2つの推定位置が離れる場合は、誤った上端を自動採用しない。
+  const disagree=tops.every(top=>top!==null) && Math.abs(tops[0]-tops[1])>Math.max(4,bottom*.017);
+  if(!disagree){
+   for(const top of new Set(tops)){
+    if(top===null||top>=bottom-55)continue;
+    analyzeSelection(top,true);
+    if(!status.textContent.startsWith('未判定'))return;
+   }
    zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
   }
   zoom.strokeStyle='#55caff';zoom.lineWidth=1;
