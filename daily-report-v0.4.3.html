@@ -1,6 +1,4 @@
-<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
-body{margin:0 auto;pa<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.6</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}</style><h1>日計表読み取り Ver.0.4.6</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><button id="share">検証結果を共有</button><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre><div id="numeric-samples"></div></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.7</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}</style><h1>日計表読み取り Ver.0.4.7</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><button id="share">検証結果を共有</button><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre><div id="numeric-samples"></div></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
 const $=id=>document.getElementById(id), cv=$('preview'), ctx=cv.getContext('2d'), src=document.createElement('canvas');let pdf=null,page=1,rect=null,start=null,busy=false,worker=null;
 const fields=[['date','診療日'],['points','保険点数'],['self','自費'],['goods','物販'],['social','社保'],['national','国保'],['elder','後期'],['none','保険証なし'],['previous','前回差額'],['diff','差額'],['receipt','領収額'],['burden','印字された負担額合計'],['sp','社保点数'],['np','国保点数'],['ep','後期点数'],['xp','保険証なし点数'],['g10','物販10%対象'],['g8','物販8%対象']];
 for(const [id,label] of fields){let tr=$('fields').insertRow();tr.insertCell().textContent=label;let el=document.createElement('input');el.id=id;el.type=id==='date'?'date':'text';if(id!=='date')el.inputMode='text';el.placeholder='未確認';el.oninput=check;tr.insertCell().append(el)}
@@ -321,7 +319,7 @@ $('run').onclick=async()=>{
     };
     if(!nw)nw=await Tesseract.createWorker('eng',1);
     await nw.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789,-'});
-    async function readNumber(x1,x2,y1,y2){
+    async function readNumber(x1,x2,y1,y2,retry=false){
       const px=Math.max(1,Math.round((x2-x1)*.035));
       const py=Math.max(1,Math.round((y2-y1)*.12));
       if(x2-x1<=2*px||y2-y1<=2*py)return {value:null};
@@ -336,10 +334,15 @@ $('run').onclick=async()=>{
       const second=await scan(trimmed[1]??boxes[1],7);
       let value=chooseNumber(first,second);
       const readings=[first,second];
-      if(value===null||Math.min(first.confidence,second.confidence)<82){
-        // Preserve an untrimmed view in case a faint minus sign or digit was clipped.
+      if(trimmed[1]&&(value===null||Math.min(first.confidence,second.confidence)<82)){
+        readings.push(await scan(trimmed[1],8));
+        value=consensus(readings);
+      }
+      // Alternative crops can recover individual cells after the row is confirmed.
+      // Keep the original confirmation rules for the independent row cross-check.
+      if(retry&&value===null){
         readings.push(await scan(boxes[1],7));
-        readings.push(await scan(trimmed[1]??boxes[0],8));
+        if(!trimmed[1])readings.push(await scan(boxes[0],8));
         value=consensus(readings);
       }
       return {value,readings,image:boxes[1]};
@@ -347,7 +350,7 @@ $('run').onclick=async()=>{
     async function cell(id,x1,x2,y1,y2){
       const caption=fields.find(v=>v[0]===id)[1];
       progress('数字を読み取り中：'+caption);
-      const {value,readings=[],image}=await readNumber(x1,x2,y1,y2);
+      const {value,readings=[],image}=await readNumber(x1,x2,y1,y2,true);
       if(value!==null)$(id).value=value;
       $('raw').textContent+=id+'：'+(value??'未確認')+' / OCR信頼度 '+readings.map(result=>Math.round(result.confidence)).join('・')+'\n';
       if(image&&['points','burden','self','goods','previous','receipt','diff'].includes(id)){
@@ -471,185 +474,5 @@ $('run').onclick=async()=>{
     check();
   }
 };
-$('share').onclick=async()=>{let t='日計表 Ver.0.4.6\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
-</script></html>dding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v5</h1><p>10円は上下に少し余白を入れ、100円は硬貨列の上下に枠を合わせてください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
-function copperBounds(pixels,w,h){
- const left=Math.floor(w*.28),right=Math.ceil(w*.72);
- const rows=Array.from({length:h},(_,y)=>{
-  let found=0;
-  for(let x=left;x<right;x++){
-   const k=(y*w+x)*4;
-   const r=pixels[k],g=pixels[k+1],b=pixels[k+2];
-   if(r>=55 && r-g>=8 && g-b>=9 && r-b>=25)found++;
-  }
-  return found/(right-left)>=.46;
- });
- const bridge=Math.max(2,Math.round(h*.024));
- let first=-1,last=-1,best=null;
- for(let y=0;y<h;y++){
-  if(!rows[y])continue;
-  if(first<0||y-last>bridge){
-   if(first>=0 && (!best||last-first>best[1]-best[0]))best=[first,last];
-   first=y;
-  }
-  last=y;
- }
- if(first>=0 && (!best||last-first>best[1]-best[0]))best=[first,last];
- return best&&best[1]-best[0]>=Math.max(60,h*.32)?[best[0],best[1]+1]:null;
-}
-
-function trace(gray,w,h,silver=false){
- const samples=17;
- const maxBend=Math.min(22,Math.ceil(w*.12));
- const minPitch=Math.max(4,Math.floor(h/66));
- const maxPitch=Math.min(48,Math.floor(h/8));
- const xs=Array.from({length:samples},(_,i)=>Math.round(w*(.15+.70*i/(samples-1))));
- const shape=xs.map(x=>((x-w/2)/(w*.35))**2);
- const rows=Array.from({length:h},()=>({score:0,bend:0,tilt:0}));
- const weak=silver?Array.from({length:h},()=>({score:0,bend:0,tilt:0})):null;
- const pad=2;
- for(let y=pad;y<h-pad;y++){
-  for(let bend=0;bend<=maxBend;bend+=2){
-   for(let tilt=-4;tilt<=4;tilt+=4){
-    const tiltMargin=Math.abs(tilt)/2;
-    if(y-tiltMargin-pad<0||y+bend+tiltMargin+pad>=h)continue;
-    let contrast=0,support=0;
-    for(let i=0;i<samples;i++){
-     const x=xs[i],r=y+Math.round(bend*shape[i]+tilt*(i/(samples-1)-.5));
-     const pixel=r*w+x;
-     const edge=(gray[pixel-pad*w]+gray[pixel+pad*w])/2-gray[pixel];
-     contrast+=Math.max(0,Math.min(24,edge));
-     if(edge>=2.5)support++;
-    }
-    const score=support>=11 ? contrast/samples : 0;
-    if(score>rows[y].score)rows[y]={score,bend,tilt};
-    if(weak && support>=6 && contrast/samples>weak[y].score)weak[y]={score:contrast/samples,bend,tilt};
-   }
-  }
- }
- const mean=rows.reduce((sum,row)=>sum+row.score,0)/h;
- const correlations=Array(maxPitch+1).fill(0);
- for(let lag=minPitch-1;lag<=maxPitch;lag++){
-  let product=0,left=0,right=0;
-  for(let y=pad;y<h-lag-pad;y++){
-   const a=rows[y].score-mean,b=rows[y+lag].score-mean;
-   product+=a*b;left+=a*a;right+=b*b;
-  }
-  correlations[lag]=product/(Math.sqrt(left*right)||1);
- }
- const strongest=Math.max(...correlations);
- const pitch=correlations.findIndex((value,i)=>i>=minPitch && i<maxPitch &&
-  value>=Math.max(.24,strongest*.72) && value>correlations[i-1] && value>=correlations[i+1]);
- if(pitch<0)return {lines:[],count:null};
- const candidates=rows.map((row,y)=>({...row,y})).filter(row=>
-  row.y>=pitch*.70 && row.y<=h-pitch*.68 && row.score>=3 &&
-  row.score>rows[row.y-1].score && row.score>=rows[row.y+1].score
- ).sort((a,b)=>b.score-a.score);
- const lines=[];
- for(const row of candidates){
-  if(lines.every(line=>Math.abs(line.y-row.y)>=pitch*.67))lines.push(row);
- }
- lines.sort((a,b)=>a.y-b.y);
- if(weak && lines.length>=5){
-  const gaps=lines.slice(1).map((line,i)=>line.y-lines[i].y);
-  const irregular=gaps.map((gap,i)=>({gap,i})).filter(({gap})=>gap<pitch*.65||gap>pitch*1.38);
-  if(irregular.length===1 && irregular[0].gap>=pitch*1.72 && irregular[0].gap<=pitch*2.24){
-   const i=irregular[0].i;
-   const middle=(lines[i].y+lines[i+1].y)/2;
-   const radius=Math.max(1,Math.floor(pitch*.19));
-   let candidate=null;
-   for(let y=Math.round(middle)-radius;y<=Math.round(middle)+radius;y++){
-    const row=weak[y];
-    if(row.score>=2.4 && row.score>weak[y-1].score && row.score>=weak[y+1].score &&
-       (!candidate||row.score>candidate.score))candidate={...row,y,weak:true};
-   }
-   if(candidate)lines.splice(i+1,0,candidate);
-  }
- }
- const regular=lines.every((line,i)=>i===0||(line.y-lines[i-1].y)>=pitch*.65 &&
-  (line.y-lines[i-1].y)<=pitch*1.38);
- const count=lines.length+1;
- const endpoints=lines.length && lines[0].y<=pitch*1.45 && h-lines[lines.length-1].y<=pitch*1.45;
- return {lines,count:regular && endpoints && count>=8 && count<=65 ? count : null};
-}
-const input=document.querySelector('#photo'),view=document.querySelector('#view');
-const crop=document.querySelector('#crop'),status=document.querySelector('#status');
-const ctx=view.getContext('2d',{willReadFrequently:true}),zoom=crop.getContext('2d');
-let photo=null,anchor=null;
-function point(e){
- const b=view.getBoundingClientRect();
- return [Math.max(0,Math.min(view.width,Math.round((e.clientX-b.left)*view.width/b.width))),
- Math.max(0,Math.min(view.height,Math.round((e.clientY-b.top)*view.height/b.height)))];
-}
-function rect(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])];}
-function paint(box){
- ctx.drawImage(photo,0,0);
- ctx.strokeStyle='#fbc02d';ctx.lineWidth=3;
- ctx.strokeRect(...box);
-}
-input.onchange=async()=>{
- const file=input.files[0];
- if(!file)return;
- const url=URL.createObjectURL(file);
- input.disabled=true;photo=null;anchor=null;view.hidden=true;crop.hidden=true;
- try{
-  const img=new Image();img.src=url;await img.decode();
-  view.width=img.naturalWidth;view.height=img.naturalHeight;
-  photo=img;ctx.drawImage(img,0,0);view.hidden=false;
-  status.textContent='選んだ金種の硬貨列を囲んでください。';
- }catch{status.textContent='画像を開けませんでした。';}
- finally{URL.revokeObjectURL(url);input.disabled=false;}
-};
-view.onpointerdown=e=>{
- if(!photo||anchor)return;
- anchor=point(e);view.setPointerCapture(e.pointerId);
-};
-view.onpointermove=e=>{if(anchor)paint(rect(anchor,point(e)));};
-view.onpointercancel=()=>{anchor=null;if(photo)ctx.drawImage(photo,0,0);};
-view.onpointerup=e=>{
- if(!anchor)return;
- const [x,y,w,h]=rect(anchor,point(e));anchor=null;
- crop.hidden=true;
- if(w<20||h<90){status.textContent='区画を広く囲み直してください。';return;}
- ctx.drawImage(photo,0,0);
- // 大きな選択範囲でも解析時間を抑える。縮小時も縦横比を維持する。
- const scale=Math.min(1,1100/h,320/w);
- crop.width=Math.round(w*scale);crop.height=Math.round(h*scale);
- const cw=crop.width,ch=crop.height;
- zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
- const pixels=zoom.getImageData(0,0,cw,ch).data;
- const silver=document.querySelector('#coin').value==='100';
- const bounds=silver?[0,ch]:copperBounds(pixels,cw,ch);
- if(!bounds){
-  crop.hidden=false;
-  paint([x,y,w,h]);
-  status.textContent='未判定。10円硬貨の列を1つ囲んでください。';
-  return;
- }
- const [top,bottom]=bounds;
- const gray=Float32Array.from({length:cw*(bottom-top)},(_,i)=>{
-  const p=(top*cw+i)*4;
-  return pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
- });
- const {lines,count}=trace(gray,cw,bottom-top,silver);
- zoom.strokeStyle='#55caff';zoom.lineWidth=1;
- for(const y of [top,bottom-1]){
-  zoom.beginPath();zoom.moveTo(cw*.20,y);zoom.lineTo(cw*.80,y);zoom.stroke();
- }
- zoom.strokeStyle='#45ff85';zoom.lineWidth=1;
- for(const line of lines){
-  zoom.strokeStyle=line.weak?'#ffcc33':'#45ff85';
-  zoom.beginPath();
-  for(let i=0;i<=20;i++){
-   const k=i/20,dx=cw*(.15+k*.70);
-   const dy=top+line.y+line.bend*(2*k-1)**2+line.tilt*(k-.5);
-   if(i===0)zoom.moveTo(dx,dy);else zoom.lineTo(dx,dy);
-  }
-  zoom.stroke();
- }
- status.textContent=(count===null?'未判定':count+'枚（候補）')+' ／ 検出した内部境界 '+lines.length+'本'+(lines.some(line=>line.weak)?'（黄色は弱い境界）':'');
- crop.hidden=false;
- paint([x,y,w,h]);
-};
-</script></body></html>
+$('share').onclick=async()=>{let t='日計表 Ver.0.4.7\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
+</script></html>
