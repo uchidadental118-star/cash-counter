@@ -1,7 +1,32 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>10円硬貨の境界線テスト v3</h1><p>試験版。写真を選び、10円の列を1つだけ、上端から下端まで囲みます。</p><label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+</style></head><body><h1>10円硬貨の境界線テスト v4</h1><p>試験版。写真を選び、10円の列を1つだけ、上下に少し余白を入れて囲みます。</p><label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+function copperBounds(pixels,w,h){
+ const left=Math.floor(w*.28),right=Math.ceil(w*.72);
+ const rows=Array.from({length:h},(_,y)=>{
+  let found=0;
+  for(let x=left;x<right;x++){
+   const k=(y*w+x)*4;
+   const r=pixels[k],g=pixels[k+1],b=pixels[k+2];
+   if(r>=55 && r-g>=8 && g-b>=9 && r-b>=25)found++;
+  }
+  return found/(right-left)>=.46;
+ });
+ const bridge=Math.max(2,Math.round(h*.024));
+ let first=-1,last=-1,best=null;
+ for(let y=0;y<h;y++){
+  if(!rows[y])continue;
+  if(first<0||y-last>bridge){
+   if(first>=0 && (!best||last-first>best[1]-best[0]))best=[first,last];
+   first=y;
+  }
+  last=y;
+ }
+ if(first>=0 && (!best||last-first>best[1]-best[0]))best=[first,last];
+ return best&&best[1]-best[0]>=Math.max(60,h*.32)?[best[0],best[1]+1]:null;
+}
+
 function trace(gray,w,h){
  const samples=17;
  const maxBend=Math.min(22,Math.ceil(w*.12));
@@ -44,12 +69,12 @@ function trace(gray,w,h){
   value>=Math.max(.24,strongest*.72) && value>correlations[i-1] && value>=correlations[i+1]);
  if(pitch<0)return {lines:[],count:null};
  const candidates=rows.map((row,y)=>({...row,y})).filter(row=>
-  row.y>=pitch*.58 && row.y<=h-pitch*.55 && row.score>=3 &&
+  row.y>=pitch*.70 && row.y<=h-pitch*.68 && row.score>=3 &&
   row.score>rows[row.y-1].score && row.score>=rows[row.y+1].score
  ).sort((a,b)=>b.score-a.score);
  const lines=[];
  for(const row of candidates){
-  if(lines.every(line=>Math.abs(line.y-row.y)>=pitch*.57))lines.push(row);
+  if(lines.every(line=>Math.abs(line.y-row.y)>=pitch*.67))lines.push(row);
  }
  lines.sort((a,b)=>a.y-b.y);
  const regular=lines.every((line,i)=>i===0||(line.y-lines[i-1].y)>=pitch*.65 &&
@@ -104,14 +129,29 @@ view.onpointerup=e=>{
  const cw=crop.width,ch=crop.height;
  zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
  const pixels=zoom.getImageData(0,0,cw,ch).data;
- const gray=Float32Array.from({length:cw*ch},(_,i)=>pixels[i*4]*.299+pixels[i*4+1]*.587+pixels[i*4+2]*.114);
- const {lines,count}=trace(gray,cw,ch);
+ const bounds=copperBounds(pixels,cw,ch);
+ if(!bounds){
+  crop.hidden=false;
+  paint([x,y,w,h]);
+  status.textContent='未判定。10円硬貨の列を1つ囲んでください。';
+  return;
+ }
+ const [top,bottom]=bounds;
+ const gray=Float32Array.from({length:cw*(bottom-top)},(_,i)=>{
+  const p=(top*cw+i)*4;
+  return pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
+ });
+ const {lines,count}=trace(gray,cw,bottom-top);
+ zoom.strokeStyle='#55caff';zoom.lineWidth=1;
+ for(const y of [top,bottom-1]){
+  zoom.beginPath();zoom.moveTo(cw*.20,y);zoom.lineTo(cw*.80,y);zoom.stroke();
+ }
  zoom.strokeStyle='#45ff85';zoom.lineWidth=1;
  for(const line of lines){
   zoom.beginPath();
   for(let i=0;i<=20;i++){
    const k=i/20,dx=cw*(.15+k*.70);
-   const dy=line.y+line.bend*(2*k-1)**2+line.tilt*(k-.5);
+   const dy=top+line.y+line.bend*(2*k-1)**2+line.tilt*(k-.5);
    if(i===0)zoom.moveTo(dx,dy);else zoom.lineTo(dx,dy);
   }
   zoom.stroke();
