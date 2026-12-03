@@ -1,41 +1,62 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>10円硬貨の区画認識 v2</h1><p>試験版。写真を選び、10円の列を1つだけ、上端から下端まで囲みます。</p><label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
-function estimate(rows, minScore=.20, separation=1.17) {
- const h=rows.length;
- if(h<90)return null;
- const signals=rows.map((v,i)=>{
-  const a=Math.max(0,i-6),b=Math.min(h-1,i+6);
-  return (rows[a]+rows[b])/2-v;
- });
- const power=signals.reduce((sum,v)=>sum+v*v,0)/h;
- if(power<1)return null;
- const candidates=[];
- // 遠近による境界間隔の変化を許容し、列全体の周期を調べる。
- for(let n=8;n<=Math.min(65,Math.floor(h/5));n++){
-  let best=null;
-  for(let curve=-.24;curve<=.241;curve+=.005){
-   let re=0,im=0;
-   for(let i=0;i<h;i++){
-    const t=(i+.5)/h;
-    const angle=2*Math.PI*n*(t+curve*t*(1-t));
-    re+=signals[i]*Math.cos(angle);
-    im+=signals[i]*Math.sin(angle);
+</style></head><body><h1>10円硬貨の境界線テスト v3</h1><p>試験版。写真を選び、10円の列を1つだけ、上端から下端まで囲みます。</p><label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+function trace(gray,w,h){
+ const samples=17;
+ const maxBend=Math.min(22,Math.ceil(w*.12));
+ const minPitch=Math.max(4,Math.floor(h/66));
+ const maxPitch=Math.min(48,Math.floor(h/8));
+ const xs=Array.from({length:samples},(_,i)=>Math.round(w*(.15+.70*i/(samples-1))));
+ const shape=xs.map(x=>((x-w/2)/(w*.35))**2);
+ const rows=Array.from({length:h},()=>({score:0,bend:0,tilt:0}));
+ const pad=2;
+ for(let y=pad;y<h-pad;y++){
+  for(let bend=0;bend<=maxBend;bend+=2){
+   for(let tilt=-4;tilt<=4;tilt+=4){
+    const tiltMargin=Math.abs(tilt)/2;
+    if(y-tiltMargin-pad<0||y+bend+tiltMargin+pad>=h)continue;
+    let contrast=0,support=0;
+    for(let i=0;i<samples;i++){
+     const x=xs[i],r=y+Math.round(bend*shape[i]+tilt*(i/(samples-1)-.5));
+     const pixel=r*w+x;
+     const edge=(gray[pixel-pad*w]+gray[pixel+pad*w])/2-gray[pixel];
+     contrast+=Math.max(0,Math.min(24,edge));
+     if(edge>=2.5)support++;
+    }
+    const score=support>=11 ? contrast/samples : 0;
+    if(score>rows[y].score)rows[y]={score,bend,tilt};
    }
-   const score=Math.hypot(re,im)/h/Math.sqrt(power);
-   if(!best||score>best.score)best={n,score};
   }
-  candidates.push(best);
  }
- for(const candidate of candidates){
-  const half=candidates.find(v=>v.n===Math.round(candidate.n/2));
-  if(half && half.score>=candidate.score*.65)candidate.score*=.5;
+ const mean=rows.reduce((sum,row)=>sum+row.score,0)/h;
+ const correlations=Array(maxPitch+1).fill(0);
+ for(let lag=minPitch-1;lag<=maxPitch;lag++){
+  let product=0,left=0,right=0;
+  for(let y=pad;y<h-lag-pad;y++){
+   const a=rows[y].score-mean,b=rows[y+lag].score-mean;
+   product+=a*b;left+=a*a;right+=b*b;
+  }
+  correlations[lag]=product/(Math.sqrt(left*right)||1);
  }
- candidates.sort((a,b)=>b.score-a.score);
- const [first,second]=candidates;
- if(!second||first.n===65||first.score<minScore||first.score<second.score*separation)return null;
- return first.n;
+ const strongest=Math.max(...correlations);
+ const pitch=correlations.findIndex((value,i)=>i>=minPitch && i<maxPitch &&
+  value>=Math.max(.24,strongest*.72) && value>correlations[i-1] && value>=correlations[i+1]);
+ if(pitch<0)return {lines:[],count:null};
+ const candidates=rows.map((row,y)=>({...row,y})).filter(row=>
+  row.y>=pitch*.58 && row.y<=h-pitch*.55 && row.score>=3 &&
+  row.score>rows[row.y-1].score && row.score>=rows[row.y+1].score
+ ).sort((a,b)=>b.score-a.score);
+ const lines=[];
+ for(const row of candidates){
+  if(lines.every(line=>Math.abs(line.y-row.y)>=pitch*.57))lines.push(row);
+ }
+ lines.sort((a,b)=>a.y-b.y);
+ const regular=lines.every((line,i)=>i===0||(line.y-lines[i-1].y)>=pitch*.65 &&
+  (line.y-lines[i-1].y)<=pitch*1.38);
+ const count=lines.length+1;
+ const endpoints=lines.length && lines[0].y<=pitch*1.45 && h-lines[lines.length-1].y<=pitch*1.45;
+ return {lines,count:regular && endpoints && count>=8 && count<=65 ? count : null};
 }
 const input=document.querySelector('#photo'),view=document.querySelector('#view');
 const crop=document.querySelector('#crop'),status=document.querySelector('#status');
@@ -77,24 +98,26 @@ view.onpointerup=e=>{
  crop.hidden=true;
  if(w<20||h<90){status.textContent='区画を広く囲み直してください。';return;}
  ctx.drawImage(photo,0,0);
- const pixels=ctx.getImageData(x,y,w,h).data;
- // 光の反射や硬貨の湾曲の影響が片側に偏る場合に備え、3本の帯を別々に解析する。
- const profiles=[.24,.40,.56].map(fraction=>{
-  const left=Math.round(w*fraction),right=Math.round(w*(fraction+.20));
-  return Array.from({length:h},(_,j)=>{
-   let sum=0;
-   for(let i=left;i<right;i++){
-    const p=(j*w+i)*4;
-    sum+=pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
-   }
-   return sum/(right-left);
-  });
- });
- const readings=profiles.map(profile=>estimate(profile,.15,1.09));
- const count=readings.find(value=>value!==null && readings.filter(n=>n===value).length>=2);
- const detail='左・中央・右 '+readings.map(n=>n??'—').join(' / ');
- status.textContent=count===undefined?'未判定（'+detail+'）':count+'枚（候補、'+detail+'）';
- crop.width=w;crop.height=h;zoom.drawImage(photo,x,y,w,h,0,0,w,h);crop.hidden=false;
+ // 大きな選択範囲でも解析時間を抑える。縮小時も縦横比を維持する。
+ const scale=Math.min(1,1100/h,320/w);
+ crop.width=Math.round(w*scale);crop.height=Math.round(h*scale);
+ const cw=crop.width,ch=crop.height;
+ zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
+ const pixels=zoom.getImageData(0,0,cw,ch).data;
+ const gray=Float32Array.from({length:cw*ch},(_,i)=>pixels[i*4]*.299+pixels[i*4+1]*.587+pixels[i*4+2]*.114);
+ const {lines,count}=trace(gray,cw,ch);
+ zoom.strokeStyle='#45ff85';zoom.lineWidth=1;
+ for(const line of lines){
+  zoom.beginPath();
+  for(let i=0;i<=20;i++){
+   const k=i/20,dx=cw*(.15+k*.70);
+   const dy=line.y+line.bend*(2*k-1)**2+line.tilt*(k-.5);
+   if(i===0)zoom.moveTo(dx,dy);else zoom.lineTo(dx,dy);
+  }
+  zoom.stroke();
+ }
+ status.textContent=(count===null?'未判定':count+'枚（候補）')+' ／ 検出した内部境界 '+lines.length+'本';
+ crop.hidden=false;
  paint([x,y,w,h]);
 };
 </script></body></html>
