@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v6</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+</style></head><body><h1>硬貨の境界線テスト v7</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -138,7 +138,12 @@ function trace(gray,w,h,silver=false){
 const input=document.querySelector('#photo'),view=document.querySelector('#view');
 const crop=document.querySelector('#crop'),status=document.querySelector('#status');
 const ctx=view.getContext('2d',{willReadFrequently:true}),zoom=crop.getContext('2d');
-let photo=null,anchor=null;
+const coin=document.querySelector('#coin');
+let photo=null,anchor=null,selection=null;
+coin.onchange=()=>{
+ selection=null;crop.hidden=true;
+ if(photo){ctx.drawImage(photo,0,0);status.textContent='選んだ金種の硬貨列を囲んでください。';}
+};
 function point(e){
  const b=view.getBoundingClientRect();
  return [Math.max(0,Math.min(view.width,Math.round((e.clientX-b.left)*view.width/b.width))),
@@ -154,7 +159,7 @@ input.onchange=async()=>{
  const file=input.files[0];
  if(!file)return;
  const url=URL.createObjectURL(file);
- input.disabled=true;photo=null;anchor=null;view.hidden=true;crop.hidden=true;
+ input.disabled=true;photo=null;anchor=null;selection=null;view.hidden=true;crop.hidden=true;
  try{
   const img=new Image();img.src=url;await img.decode();
   view.width=img.naturalWidth;view.height=img.naturalHeight;
@@ -172,7 +177,7 @@ view.onpointercancel=()=>{anchor=null;if(photo)ctx.drawImage(photo,0,0);};
 view.onpointerup=e=>{
  if(!anchor)return;
  const [x,y,w,h]=rect(anchor,point(e));anchor=null;
- crop.hidden=true;
+ selection=null;crop.hidden=true;
  if(w<20||h<90){status.textContent='区画を広く囲み直してください。';return;}
  ctx.drawImage(photo,0,0);
  // 大きな選択範囲でも解析時間を抑える。縮小時も縦横比を維持する。
@@ -181,22 +186,44 @@ view.onpointerup=e=>{
  const cw=crop.width,ch=crop.height;
  zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
  const pixels=zoom.getImageData(0,0,cw,ch).data;
- const silver=document.querySelector('#coin').value==='100';
- const bounds=silver?silverBounds(pixels,cw,ch):copperBounds(pixels,cw,ch);
+ const silver=coin.value==='100';
+ const bottom=silver?(silverBounds(pixels,cw,ch)?.[1]??null):null;
+ selection={box:[x,y,w,h],pixels,cw,ch,silver,bottom};
+ if(silver && bottom!==null){
+  zoom.strokeStyle='#55caff';zoom.lineWidth=1;
+  zoom.beginPath();zoom.moveTo(cw*.20,bottom-1);zoom.lineTo(cw*.80,bottom-1);zoom.stroke();
+  status.textContent='拡大画像で、一番上の硬貨の上端をタップしてください。';
+  crop.hidden=false;
+  paint(selection.box);
+ }else{
+  analyzeSelection(0);
+ }
+};
+crop.onclick=e=>{
+ if(!selection?.silver||selection.bottom===null)return;
+ const rectangle=crop.getBoundingClientRect();
+ const row=Math.max(0,Math.min(selection.ch-1,Math.round((e.clientY-rectangle.top)*selection.ch/rectangle.height)));
+ analyzeSelection(row);
+};
+function analyzeSelection(markedTop){
+ const {box,pixels,cw,ch,silver,bottom}=selection;
+ const bounds=silver?(bottom===null||markedTop>=bottom-55?null:[markedTop,bottom]):copperBounds(pixels,cw,ch);
  if(!bounds){
   crop.hidden=false;
-  paint([x,y,w,h]);
-  status.textContent='未判定。硬貨列の上下端を特定できませんでした。';
+  paint(box);
+  status.textContent='未判定。硬貨列の上下端を確認してください。';
   return;
  }
- const [top,bottom]=bounds;
- const gray=Float32Array.from({length:cw*(bottom-top)},(_,i)=>{
+ const [top,end]=bounds;
+ const [x,y,w,h]=box;
+ zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
+ const gray=Float32Array.from({length:cw*(end-top)},(_,i)=>{
   const p=(top*cw+i)*4;
   return pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
  });
- const {lines,count}=trace(gray,cw,bottom-top,silver);
+ const {lines,count}=trace(gray,cw,end-top,silver);
  zoom.strokeStyle='#55caff';zoom.lineWidth=1;
- for(const y of [top,bottom-1]){
+ for(const y of [top,end-1]){
   zoom.beginPath();zoom.moveTo(cw*.20,y);zoom.lineTo(cw*.80,y);zoom.stroke();
  }
  zoom.strokeStyle='#45ff85';zoom.lineWidth=1;
@@ -212,6 +239,6 @@ view.onpointerup=e=>{
  }
  status.textContent=(count===null?'未判定':count+'枚（候補）')+' ／ 検出した内部境界 '+lines.length+'本'+(lines.some(line=>line.weak)?'（黄色は弱い境界）':'');
  crop.hidden=false;
- paint([x,y,w,h]);
-};
+ paint(box);
+}
 </script></body></html>
