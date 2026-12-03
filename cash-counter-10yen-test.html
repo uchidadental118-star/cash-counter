@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v11</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+</style></head><body><h1>硬貨の境界線テスト v13</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -96,6 +96,45 @@ function curvedSilverTop(pixels,w,bottom){
   }
  }
  return best?.y??null;
+}
+
+function reedTransitionTop(pixels,w,bottom){
+ const bands=[[.19,.35],[.40,.60],[.65,.81]].map(([a,b])=>[Math.ceil(w*a),Math.floor(w*b)]);
+ const brightness=(x,y)=>{
+  const i=(y*w+x)*4;
+  return .299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2];
+ };
+ const texture=Array.from({length:bottom},(_,y)=>bands.map(([left,right])=>{
+  let alternations=0,previous=0,sharp=0;
+  for(let x=left;x<right;x++){
+   const delta=2*brightness(x,y)-brightness(x-2,y)-brightness(x+2,y);
+   if(Math.abs(delta)>=8){
+    if(previous!==0&&Math.sign(delta)!==previous)alternations++;
+    previous=Math.sign(delta);
+    sharp++;
+   }
+  }
+  return sharp>=.30*(right-left)&&alternations>=.19*(right-left);
+ }));
+ const window=Math.max(5,Math.round(w*.047));
+ const votes=(from,to,band)=>{
+  let sum=0;
+  for(let y=Math.max(0,from);y<to;y++)if(texture[y][band])sum++;
+  return sum;
+ };
+ for(let y=window;y<bottom-Math.max(55,6*window);y++){
+  let began=0;
+  for(let band=0;band<3;band++){
+   if(votes(y-window,y,band)>window*.24||votes(y-5*window,y-window,band)>window*.65)continue;
+   if(votes(y,y+window,band)>=window*.65&&votes(y+window,y+5*window,band)>=window*2.4)began++;
+  }
+  if(began>=2){
+   for(let row=y;row<y+window;row++){
+    if(texture[row].filter(Boolean).length>=2)return row;
+   }
+  }
+ }
+ return null;
 }
 
 function trace(gray,w,h,silver=false){
@@ -226,36 +265,57 @@ view.onpointerup=e=>{
  const silver=coin.value==='100';
  const bottom=silver?(silverBounds(pixels,cw,ch)?.[1]??null):null;
  selection={box:[x,y,w,h],pixels,cw,ch,silver,bottom};
- if(silver && bottom!==null){
-  const top=curvedSilverTop(pixels,cw,bottom);
-  if(top!==null&&top<bottom-55){
-   analyzeSelection(top,true);
-   if(!status.textContent.startsWith('未判定'))return;
+ if(silver){
+  if(bottom!==null){
+   const arc=curvedSilverTop(pixels,cw,bottom);
+   const reeds=reedTransitionTop(pixels,cw,bottom);
+   const agree=arc===null||reeds===null||Math.abs(arc-reeds)<=Math.max(4,cw*.055);
+   if(agree){
+    for(const top of new Set([arc,reeds])){
+     if(top!==null&&top<bottom-55&&analyzeSelection(top,bottom,true))return;
+    }
+   }
    zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
+   zoom.strokeStyle='#55caff';zoom.lineWidth=1;
+   zoom.beginPath();zoom.moveTo(cw*.20,bottom-1);zoom.lineTo(cw*.80,bottom-1);zoom.stroke();
   }
-  zoom.strokeStyle='#55caff';zoom.lineWidth=1;
-  zoom.beginPath();zoom.moveTo(cw*.20,bottom-1);zoom.lineTo(cw*.80,bottom-1);zoom.stroke();
   status.textContent='拡大画像で、一番上の硬貨の上端をタップしてください。';
   crop.hidden=false;
   paint(selection.box);
  }else{
-  analyzeSelection(0);
+  analyzeSelection(0,null);
  }
 };
 crop.onclick=e=>{
- if(!selection?.silver||selection.bottom===null)return;
+ if(!selection?.silver)return;
  const rectangle=crop.getBoundingClientRect();
  const row=Math.max(0,Math.min(selection.ch-1,Math.round((e.clientY-rectangle.top)*selection.ch/rectangle.height)));
- analyzeSelection(row);
+ if(selection.manualTop!==undefined){
+  if(row-selection.manualTop<55){
+   status.textContent='一番下の硬貨の下端をタップしてください。';
+   return;
+  }
+  const top=selection.manualTop;
+  delete selection.manualTop;
+  analyzeSelection(top,row+1);
+  return;
+ }
+ if(selection.bottom!==null&&row<selection.bottom-55&&analyzeSelection(row,selection.bottom))return;
+ selection.manualTop=row;
+ const [x,y,w,h]=selection.box;
+ zoom.drawImage(photo,x,y,w,h,0,0,selection.cw,selection.ch);
+ zoom.strokeStyle='#55caff';zoom.lineWidth=1;
+ zoom.beginPath();zoom.moveTo(0,row);zoom.lineTo(selection.cw,row);zoom.stroke();
+ status.textContent='上端を指定しました。一番下の硬貨の下端をタップしてください。';
 };
-function analyzeSelection(markedTop,automatic=false){
- const {box,pixels,cw,ch,silver,bottom}=selection;
- const bounds=silver?(bottom===null||markedTop>=bottom-55?null:[markedTop,bottom]):copperBounds(pixels,cw,ch);
+function analyzeSelection(markedTop,markedBottom,automatic=false){
+ const {box,pixels,cw,ch,silver}=selection;
+ const bounds=silver?[markedTop,markedBottom]:copperBounds(pixels,cw,ch);
  if(!bounds){
   crop.hidden=false;
   paint(box);
   status.textContent='未判定。硬貨列の上下端を確認してください。';
-  return;
+  return false;
  }
  const [top,end]=bounds;
  const [x,y,w,h]=box;
@@ -284,5 +344,6 @@ function analyzeSelection(markedTop,automatic=false){
  if(automatic && count!==null)status.textContent+=' ／ 上端自動。水色線がずれていたら上端をタップしてください。';
  crop.hidden=false;
  paint(box);
+ return count!==null;
 }
 </script></body></html>
