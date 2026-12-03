@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>10円硬貨の区画認識</h1><p>試験版。写真を選び、10円の列を1つだけ、上端から下端まで囲みます。</p><label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
-function estimate(rows) {
+</style></head><body><h1>10円硬貨の区画認識 v2</h1><p>試験版。写真を選び、10円の列を1つだけ、上端から下端まで囲みます。</p><label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+function estimate(rows, minScore=.20, separation=1.17) {
  const h=rows.length;
  if(h<90)return null;
  const signals=rows.map((v,i)=>{
@@ -15,7 +15,7 @@ function estimate(rows) {
  // 遠近による境界間隔の変化を許容し、列全体の周期を調べる。
  for(let n=8;n<=Math.min(65,Math.floor(h/5));n++){
   let best=null;
-  for(let curve=-.12;curve<=.121;curve+=.01){
+  for(let curve=-.24;curve<=.241;curve+=.005){
    let re=0,im=0;
    for(let i=0;i<h;i++){
     const t=(i+.5)/h;
@@ -34,7 +34,7 @@ function estimate(rows) {
  }
  candidates.sort((a,b)=>b.score-a.score);
  const [first,second]=candidates;
- if(!second||first.n===65||first.score<.20||first.score<second.score*1.17)return null;
+ if(!second||first.n===65||first.score<minScore||first.score<second.score*separation)return null;
  return first.n;
 }
 const input=document.querySelector('#photo'),view=document.querySelector('#view');
@@ -77,18 +77,23 @@ view.onpointerup=e=>{
  crop.hidden=true;
  if(w<20||h<90){status.textContent='区画を広く囲み直してください。';return;}
  ctx.drawImage(photo,0,0);
- const left=x+Math.round(w*.32),width=Math.max(1,Math.round(w*.36));
- const pixels=ctx.getImageData(left,y,width,h).data;
- const rows=Array.from({length:h},(_,j)=>{
-  let sum=0;
-  for(let i=0;i<width;i++){
-   const p=(j*width+i)*4;
-   sum+=pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
-  }
-  return sum/width;
+ const pixels=ctx.getImageData(x,y,w,h).data;
+ // 光の反射や硬貨の湾曲の影響が片側に偏る場合に備え、3本の帯を別々に解析する。
+ const profiles=[.24,.40,.56].map(fraction=>{
+  const left=Math.round(w*fraction),right=Math.round(w*(fraction+.20));
+  return Array.from({length:h},(_,j)=>{
+   let sum=0;
+   for(let i=left;i<right;i++){
+    const p=(j*w+i)*4;
+    sum+=pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
+   }
+   return sum/(right-left);
+  });
  });
- const count=estimate(rows);
- status.textContent=count===null?'未判定。枠の上下を硬貨の列に合わせてください。':count+'枚（候補）';
+ const readings=profiles.map(profile=>estimate(profile,.15,1.09));
+ const count=readings.find(value=>value!==null && readings.filter(n=>n===value).length>=2);
+ const detail='左・中央・右 '+readings.map(n=>n??'—').join(' / ');
+ status.textContent=count===undefined?'未判定（'+detail+'）':count+'枚（候補、'+detail+'）';
  crop.width=w;crop.height=h;zoom.drawImage(photo,x,y,w,h,0,0,w,h);crop.hidden=false;
  paint([x,y,w,h]);
 };
