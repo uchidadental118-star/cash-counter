@@ -1,6 +1,478 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
-body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
+body{margin:0 auto;pa<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.6</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}</style><h1>日計表読み取り Ver.0.4.6</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><button id="share">検証結果を共有</button><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre><div id="numeric-samples"></div></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
+const $=id=>document.getElementById(id), cv=$('preview'), ctx=cv.getContext('2d'), src=document.createElement('canvas');let pdf=null,page=1,rect=null,start=null,busy=false,worker=null;
+const fields=[['date','診療日'],['points','保険点数'],['self','自費'],['goods','物販'],['social','社保'],['national','国保'],['elder','後期'],['none','保険証なし'],['previous','前回差額'],['diff','差額'],['receipt','領収額'],['burden','印字された負担額合計'],['sp','社保点数'],['np','国保点数'],['ep','後期点数'],['xp','保険証なし点数'],['g10','物販10%対象'],['g8','物販8%対象']];
+for(const [id,label] of fields){let tr=$('fields').insertRow();tr.insertCell().textContent=label;let el=document.createElement('input');el.id=id;el.type=id==='date'?'date':'text';if(id!=='date')el.inputMode='text';el.placeholder='未確認';el.oninput=check;tr.insertCell().append(el)}
+function check(){let n=id=>{let s=$(id).value.trim().replace(/,/g,'');return /^-?\d+$/.test(s)?Number(s):null}, out=[];function test(label,ids,target){let a=ids.map(n),b=n(target);if(a.includes(null)||b===null){out.push([label+'：未確認','']);return}let sum=a.reduce((s,v,i)=>s+v*(ids[i]==='diff'?-1:1),0);out.push([label+'：'+(sum===b?'一致':'不一致・原本を確認')+'（計算 '+sum.toLocaleString()+' / 印字 '+b.toLocaleString()+'）',sum===b?'ok':'bad']);return sum===b}test('負担額',['social','national','elder','none'],'burden');test('点数',['sp','np','ep','xp'],'points');test('物販',['g10','g8'],'goods');let ok=test('領収額',['burden','self','goods','previous','diff'],'receipt');let r=n('receipt');if(ok&&r>=0)out.push(['封筒収納候補：'+(Math.floor(r/1000)*1000).toLocaleString()+' ＋ '+(r%1000)+'円','ok']);$('checks').replaceChildren(...out.map(([t,c])=>{let p=document.createElement('p');p.textContent=t;p.className=c;return p}))}
+function draw(){cv.width=src.width;cv.height=src.height;ctx.drawImage(src,0,0);if(rect){ctx.strokeStyle='#e5a500';ctx.lineWidth=5;ctx.strokeRect(rect.x,rect.y,rect.w,rect.h)}cv.hidden=false;$('run').disabled=busy}
+function pos(e){let b=cv.getBoundingClientRect();return {x:(e.clientX-b.left)*cv.width/b.width,y:(e.clientY-b.top)*cv.height/b.height}}cv.onpointerdown=e=>{if(busy)return;start=pos(e);cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!start)return;let p=pos(e);rect={x:Math.min(p.x,start.x),y:Math.min(p.y,start.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};draw()};cv.onpointercancel=()=>{start=null;rect=null;draw()};cv.onpointerup=()=>{start=null;if(rect&&(rect.w<20||rect.h<20)){rect=null;draw()}};$('reset').onclick=()=>{rect=null;if(src.width&& !cv.hidden)draw()};
+async function renderPage(){let p=await pdf.getPage(page),v=p.getViewport({scale:Math.min(2.5,3200/p.getViewport({scale:1}).width)});src.width=v.width;src.height=v.height;await p.render({canvasContext:src.getContext('2d'),viewport:v}).promise;rect=null;draw();$('status').textContent=`PDF ${page}/${pdf.numPages} ページ`;$('prev').hidden=page===1;$('next').hidden=page===pdf.numPages}
+async function load(f){if(!f||busy)return;busy=true;$('run').disabled=true;cv.hidden=true;try{fields.forEach(([id])=>$(id).value='');check();$('raw').textContent='';$('numeric-samples').replaceChildren();$('status').textContent='読み込み中';pdf=null;$('prev').hidden=$('next').hidden=true;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;page=pdf.numPages;await renderPage()}else{let url=URL.createObjectURL(f);try{let im=new Image();im.src=url;await im.decode();let scale=Math.min(1,3000/Math.max(im.width,im.height));src.width=Math.round(im.width*scale);src.height=Math.round(im.height*scale);src.getContext('2d').drawImage(im,0,0,src.width,src.height);rect=null;draw();$('status').textContent='撮影画像を確認してください'}finally{URL.revokeObjectURL(url)}}}catch(e){$('status').textContent='読み込み失敗：'+e.message}finally{busy=false;$('run').disabled=cv.hidden}}for(let id of ['camera','file'])$(id).onchange=e=>{load(e.target.files[0]);e.target.value=''};async function changePage(next){
+  if(busy||!pdf||next<1||next>pdf.numPages)return;
+  busy=true;
+  $('run').disabled=true;
+  cv.hidden=true;
+  fields.forEach(([id])=>$(id).value='');
+  $('raw').textContent='';$('numeric-samples').replaceChildren();
+  check();
+  try{page=next;await renderPage()}
+  catch(e){$('status').textContent='ページの読み込み失敗：'+e.message}
+  finally{busy=false;$('run').disabled=cv.hidden}
+}
+$('prev').onclick=()=>changePage(page-1);
+$('next').onclick=()=>changePage(page+1);
+// Geometry is evaluated on a smaller image. A vertical border can be recovered
+// from neighboring rows, but numeric cells are read only inside the summary.
+function centers(values, threshold) {
+  const marks=[];
+  for(let a=0;a<values.length;a++){
+    if(values[a]<threshold)continue;
+    let b=a;
+    while(b+1<values.length&&values[b+1]>=threshold)b++;
+    marks.push(Math.round((a+b)/2));
+    a=b;
+  }
+  return marks;
+}
+function evidence(c) {
+  const w=c.width,h=c.height;
+  const rgba=c.getContext('2d').getImageData(0,0,w,h).data;
+  // Estimate paper brightness in small tiles so shadows do not become table lines.
+  const tile=32, columns=Math.ceil(w/tile), bands=Math.ceil(h/tile);
+  const light=new Float32Array(columns*bands);
+  for(let ty=0;ty<bands;ty++){
+    for(let tx=0;tx<columns;tx++){
+      let total=0,n=0;
+      for(let y=ty*tile;y<Math.min(h,(ty+1)*tile);y+=4){
+        for(let x=tx*tile;x<Math.min(w,(tx+1)*tile);x+=4){
+          const p=4*(y*w+x);
+          total+=.299*rgba[p]+.587*rgba[p+1]+.114*rgba[p+2];
+          n++;
+        }
+      }
+      light[ty*columns+tx]=Math.min(151,total/n*.70);
+    }
+  }
+  const dark=new Uint8Array(w*h);
+  const rows=new Float32Array(h);
+  for(let y=0;y<h;y++){
+    let count=0;
+    for(let x=0;x<w;x++){
+      const p=4*(y*w+x);
+      if(.299*rgba[p]+.587*rgba[p+1]+.114*rgba[p+2]<light[Math.floor(y/tile)*columns+Math.floor(x/tile)]){
+        dark[y*w+x]=1;
+        count++;
+      }
+    }
+    rows[y]=count/w;
+  }
+  return {w,h,dark,rows};
+}
+function vertical(g,x0,x1,y0,y1,threshold) {
+  const counts=new Float32Array(x1-x0);
+  for(let y=y0;y<y1;y++)
+    for(let x=x0;x<x1;x++)counts[x-x0]+=g.dark[y*g.w+x];
+  return centers(counts,threshold*(y1-y0)).map(x=>x+x0);
+}
+function subtable(g,x0,x1,minY,rowHeight,minRows,maxRows) {
+  if(x1-x0<12)return null;
+  const rows=new Float32Array(g.h);
+  const limit=Math.min(g.h,Math.ceil(minY+rowHeight*(maxRows+5)));
+  for(let y=minY;y<limit;y++){
+    let count=0;
+    for(let x=x0;x<x1;x++)count+=g.dark[y*g.w+x];
+    rows[y]=count/(x1-x0);
+  }
+  const marks=centers(rows,.49);
+  for(let i=0;i+minRows<marks.length;i++){
+    const yy=[marks[i]];
+    for(let j=i+1;j<marks.length&&yy.length<=maxRows;j++){
+      const gap=marks[j]-yy.at(-1);
+      if(gap<rowHeight*.46)continue;
+      if(gap>rowHeight*2.0)break;
+      yy.push(marks[j]);
+    }
+    if(yy.length<=minRows)continue;
+    const xx=vertical(g,x0,x1,yy[0],yy.at(-1),.43);
+    if(xx.length>=2)return {yy,xx};
+  }
+  return null;
+}
+function closedBelow(g,x1,x2,yy) {
+  const end=yy.at(-1), step=yy.at(-1)-yy.at(-2);
+  const bottom=end+Math.ceil(step*1.15);
+  if(bottom>=g.h)return false;
+  let border=0, ink=0;
+  for(let x=x1;x<=x2;x++)
+    if(g.dark[end*g.w+x]||g.dark[(end+1)*g.w+x])border++;
+  if(border<(x2-x1)*.80)return false;
+  for(let y=end+3;y<=bottom;y++)
+    for(let x=x1;x<=x2;x++)ink+=g.dark[y*g.w+x];
+  return ink===0;
+}
+function locate(g) {
+  const lines=centers(g.rows,.29);
+  const candidates=[];
+  for(let i=0;i+1<lines.length;i++){
+    const a=lines[i-1]??null, b=lines[i], z=lines[i+1], height=z-b;
+    if(height<6||height>g.w*.065)continue;
+    // Use up to two neighboring rows to reinforce borders broken in the total row.
+    let top=a??b;
+    if(i>=2&&a-lines[i-2]<height*2)top=lines[i-2];
+    const header=a!==null&&b-a>=height*.48&&b-a<=height*2.1?vertical(g,0,g.w,a,b,.57):[];
+    const pooled=vertical(g,0,g.w,top,z,.48);
+    const totalBorders=vertical(g,0,g.w,b,z,.57);
+    let xs=header.length===14?header:pooled;
+    // Number and name share one cell on total and visit rows.
+    if(xs.length!==14&&totalBorders.length===13){
+      const gaps=totalBorders.slice(1).map((x,j)=>x-totalBorders[j]);
+      const median=gaps.slice().sort((x,y)=>x-y)[Math.floor(gaps.length/2)];
+      if(gaps[0]>median*1.55&&gaps[0]<median*4.5)
+        xs=[totalBorders[0],totalBorders[0]+Math.round(gaps[0]*.20),...totalBorders.slice(1)];
+    }
+    if(xs.length!==14||xs.at(-1)-xs[0]<g.w*.43)continue;
+    const widths=xs.slice(1).map((x,j)=>x-xs[j]);
+    if(Math.min(...widths)<g.w*.006||Math.max(...widths)>g.w*.35)continue;
+    const margin=Math.max(3,Math.round(height*.28));
+    const next=lines[i+2];
+    const hasNextRow=next>z+height*.55&&next<z+height*1.65&&g.rows[next]>=g.rows[z]*.76;
+    const below=hasNextRow?next:z;
+    const right=subtable(g,xs[11],Math.min(g.w,xs.at(-1)+margin),below+2,height,2,4);
+    const left=subtable(g,Math.max(0,xs[0]-margin),xs[5]+margin,below+2,height,3,5);
+    if(!left&&!right)continue;
+    const score=(left?2:0)+(right?2:0)+g.rows[b]+g.rows[z]+(hasNextRow && a===null && totalBorders.length===13 ? .50 : 0)
+      -((left?.yy[0]??z)+(right?.yy[0]??z)-2*z)/height*.12;
+    candidates.push({a,b,z,xs,left,right,score,first:lines[0],visitEnd:hasNextRow?next:null});
+  }
+  return candidates.sort((a,b)=>b.score-a.score).slice(0,3);
+}
+function rotate(source,angle,scale) {
+  const out=document.createElement('canvas');
+  out.width=Math.max(1,Math.round(source.width*scale));
+  out.height=Math.max(1,Math.round(source.height*scale));
+  const q=out.getContext('2d');
+  q.fillStyle='#fff';
+  q.fillRect(0,0,out.width,out.height);
+  q.translate(out.width/2,out.height/2);
+  q.rotate(angle*Math.PI/180);
+  q.drawImage(source,-out.width/2,-out.height/2,out.width,out.height);
+  return out;
+}
+function correctTaper(source,taper) {
+  if(taper===0)return source;
+  const out=document.createElement('canvas');
+  out.width=source.width;
+  out.height=source.height;
+  const q=out.getContext('2d');
+  q.fillStyle='#fff';
+  q.fillRect(0,0,out.width,out.height);
+  for(let y=0;y<out.height;y+=2){
+    const rows=Math.min(2,out.height-y);
+    const width=out.width*(1+taper*((y+rows/2)/out.height-.5));
+    q.drawImage(source,0,y,source.width,rows,(out.width-width)/2,y,width,rows);
+  }
+  return out;
+}
+function patch(c,x,y,w,h,scale=3,contrast=1) {
+  const o=document.createElement('canvas'), border=8;
+  o.width=Math.max(1,Math.round(w*scale))+2*border;
+  o.height=Math.max(1,Math.round(h*scale))+2*border;
+  const q=o.getContext('2d');
+  q.fillStyle='#fff';
+  q.fillRect(0,0,o.width,o.height);
+  q.drawImage(c,x,y,w,h,border,border,o.width-2*border,o.height-2*border);
+  const im=q.getImageData(0,0,o.width,o.height);
+  for(let i=0;i<im.data.length;i+=4){
+    const v=.299*im.data[i]+.587*im.data[i+1]+.114*im.data[i+2];
+    const t=contrast===1?(v-105)*2.6:(v-70)*1.85;
+    im.data[i]=im.data[i+1]=im.data[i+2]=t;
+  }
+  q.putImageData(im,0,0);
+  return o;
+}
+function numeric(text) {
+  const t=text.normalize('NFKC').trim().replace(/[−–―]/g,'-');
+  if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(t))return null;
+  const value=Number(t.replace(/,/g,''));
+  return Number.isSafeInteger(value)?String(value):null;
+}
+function trimNumericInk(canvas) {
+  const {width:w,height:h}=canvas;
+  const rgba=canvas.getContext('2d').getImageData(0,0,w,h).data;
+  const rows=new Uint16Array(h), columns=new Uint16Array(w);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(rgba[(y*w+x)*4]<170){rows[y]++;columns[x]++}
+  }
+  let x1=w,y1=h,x2=-1,y2=-1;
+  for(let y=0;y<h;y++){
+    if(rows[y]>w*.80)continue;
+    for(let x=0;x<w;x++){
+      if(columns[x]>h*.78||rgba[(y*w+x)*4]>=170)continue;
+      x1=Math.min(x1,x);x2=Math.max(x2,x);
+      y1=Math.min(y1,y);y2=Math.max(y2,y);
+    }
+  }
+  if(x2-x1<2||y2-y1<3)return null;
+  const width=x2-x1+1,height=y2-y1+1;
+  const scale=Math.min(3,Math.max(.65,45/height));
+  const pad=12;
+  const result=document.createElement('canvas');
+  result.width=Math.ceil(width*scale)+2*pad;
+  result.height=Math.ceil(height*scale)+2*pad;
+  const g=result.getContext('2d');
+  g.fillStyle='white';
+  g.fillRect(0,0,result.width,result.height);
+  g.imageSmoothingEnabled=true;
+  // Copy only the retained ink, with a clean margin for single-word OCR.
+  const clean=canvas.getContext('2d').getImageData(x1,y1,width,height);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(rows[y+y1]<=w*.80&&columns[x+x1]<=h*.78)continue;
+    const p=(y*width+x)*4;
+    clean.data[p]=clean.data[p+1]=clean.data[p+2]=255;
+  }
+  const ink=document.createElement('canvas');
+  ink.width=width;ink.height=height;
+  ink.getContext('2d').putImageData(clean,0,0);
+  g.drawImage(ink,pad,pad,width*scale,height*scale);
+  return result;
+}
+function chooseNumber(first,second) {
+  if(first.value!==null&&first.value===second.value&&Math.min(first.confidence,second.confidence)>=45)return first.value;
+  if(first.value!==null&&first.confidence>=87&&second.value===null)return first.value;
+  if(second.value!==null&&second.confidence>=87&&first.value===null)return second.value;
+  return null;
+}
+function consensus(readings) {
+  const valid=readings.filter(item=>item.value!==null&&item.confidence>=55);
+  const candidates=new Set(valid.map(item=>item.value));
+  return candidates.size===1&&valid.length>=2?valid[0].value:null;
+}
+function extractDate(text) {
+  const t=text.normalize('NFKC').replace(/\s/g,'');
+  const era=t.match(/(?:令和|R)(元|\d{1,2})年?(\d{1,2})月(\d{1,2})日/);
+  const west=t.match(/(20\d{2})[年./-](\d{1,2})[月./-](\d{1,2})日?/);
+  if(!era&&!west)return '';
+  const m=era||west, y=era?2018+(m[1]==='元'?1:Number(m[1])):Number(m[1]);
+  const iso=[y,m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');
+  const stamp=Date.parse(iso+'T00:00:00Z');
+  return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===iso?iso:'';
+}
+let nw=null;
+const progress=t=>{$('progress').textContent=t;$('status').textContent=t};
+$('run').onclick=async()=>{
+  if(busy)return;
+  busy=true;
+  $('run').disabled=true;
+  progress('集計欄を探しています…');
+  try{
+    fields.forEach(([id])=>$(id).value='');
+    check();
+    $('raw').textContent='';$('numeric-samples').replaceChildren();
+    const r=rect||{x:0,y:0,w:src.width,h:src.height};
+    const source=document.createElement('canvas');
+    source.width=Math.round(r.w);
+    source.height=Math.round(r.h);
+    source.getContext('2d').drawImage(src,r.x,r.y,r.w,r.h,0,0,source.width,source.height);
+    // A summary-only second page often has all printed tables in its top half.
+    // Keep a full-page candidate for sheets with details above the summary.
+    const regions=[source];
+    if(!rect&&source.height>=source.width*.65){
+      const upper=document.createElement('canvas');
+      upper.width=source.width;
+      upper.height=Math.round(source.height*.57);
+      upper.getContext('2d').drawImage(source,0,0);
+      regions.unshift(upper);
+    }
+    const layouts=[];
+    for(const region of regions){
+      const scale=Math.min(1,1400/Math.max(region.width,region.height));
+      for(const angle of [0,-.6,.6,-1.25,1.25,-2,2,-3,3,-4,4,-5,5]){
+        const preview=rotate(region,angle,scale);
+        const matches=locate(evidence(preview));
+        if(matches.length)layouts.push({angle,region,preview,matches,score:matches[0].score});
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      if(!layouts.some(item=>item.region===region&&item.matches.some(hit=>hit.left&&hit.right))){
+        for(const angle of [0,-1.25,1.25,-2.5,2.5]){
+          const base=rotate(region,angle,scale);
+          for(const taper of [-.05,.05,-.10,.10]){
+            const preview=correctTaper(base,taper);
+            const matches=locate(evidence(preview));
+            if(matches.length)layouts.push({angle,taper,region,preview,matches,score:matches[0].score-.15});
+          }
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+      }
+    }
+    if(!layouts.length){
+      progress('集計欄を特定できません。撮り直すか、集計欄を囲んで再試行してください。');
+      return;
+    }
+    if(!worker)worker=await Tesseract.createWorker('jpn+eng',1);
+    await worker.setParameters({tessedit_pageseg_mode:'7'});
+    let layout=null,c=null,sx=1,sy=1,examined=null;
+    const label=async(x1,x2,y1,y2,whitelist)=>{
+      await worker.setParameters({tessedit_char_whitelist:whitelist});
+      if(x2-x1<3||y2-y1<4)return '';
+      const box=patch(c,(x1+1)*sx,(y1+1)*sy,(x2-x1-2)*sx,(y2-y1-2)*sy,3);
+      const {data}=await worker.recognize(box);
+      return data.text.normalize('NFKC').replace(/\s/g,'');
+    };
+    if(!nw)nw=await Tesseract.createWorker('eng',1);
+    await nw.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789,-'});
+    async function readNumber(x1,x2,y1,y2){
+      const px=Math.max(1,Math.round((x2-x1)*.035));
+      const py=Math.max(1,Math.round((y2-y1)*.12));
+      if(x2-x1<=2*px||y2-y1<=2*py)return {value:null};
+      const boxes=[1,2].map(contrast=>patch(c,(x1+px)*sx,(y1+py)*sy,(x2-x1-2*px)*sx,(y2-y1-2*py)*sy,3,contrast));
+      const trimmed=boxes.map(trimNumericInk);
+      async function scan(image,mode){
+        await nw.setParameters({tessedit_pageseg_mode:String(mode)});
+        const {data}=await nw.recognize(image);
+        return {value:numeric(data.text),confidence:data.confidence};
+      }
+      const first=await scan(trimmed[0]??boxes[0],7);
+      const second=await scan(trimmed[1]??boxes[1],7);
+      let value=chooseNumber(first,second);
+      const readings=[first,second];
+      if(value===null||Math.min(first.confidence,second.confidence)<82){
+        // Preserve an untrimmed view in case a faint minus sign or digit was clipped.
+        readings.push(await scan(boxes[1],7));
+        readings.push(await scan(trimmed[1]??boxes[0],8));
+        value=consensus(readings);
+      }
+      return {value,readings,image:boxes[1]};
+    }
+    async function cell(id,x1,x2,y1,y2){
+      const caption=fields.find(v=>v[0]===id)[1];
+      progress('数字を読み取り中：'+caption);
+      const {value,readings=[],image}=await readNumber(x1,x2,y1,y2);
+      if(value!==null)$(id).value=value;
+      $('raw').textContent+=id+'：'+(value??'未確認')+' / OCR信頼度 '+readings.map(result=>Math.round(result.confidence)).join('・')+'\n';
+      if(image&&['points','burden','self','goods','previous','receipt','diff'].includes(id)){
+        const figure=document.createElement('figure');
+        const label=document.createElement('figcaption');
+        label.textContent=caption;
+        figure.append(label,image);
+        $('numeric-samples').append(figure);
+      }
+    }
+    const ranked=regions.flatMap(region=>layouts.filter(item=>item.region===region)
+      .sort((a,b)=>b.score-a.score).slice(0,3)).sort((a,b)=>b.score-a.score);
+    for(const option of ranked){
+      c=correctTaper(rotate(option.region,option.angle,1),option.taper??0);
+      sx=c.width/option.preview.width;
+      sy=c.height/option.preview.height;
+      for(const hit of option.matches){
+        const start=hit.xs[0], end=Math.round((hit.xs[0]+hit.xs[2])/2);
+        const total=await label(start,end,hit.b,hit.z,'合計訪問再掲');
+        let confirmed=/合計/.test(total);
+        if(!confirmed&&hit.a!==null&&hit.left&&hit.right&&hit.visitEnd){
+          const headings=await label(hit.xs[3],hit.xs[12],hit.a,hit.b,'点数負担額介護単位自費物販前回差領収');
+          const visit=await label(start,end,hit.z,hit.visitEnd,'訪問再掲');
+          confirmed=/点数|負担額/.test(headings)&&/領収|物販|自費/.test(headings)&&/訪問|再掲/.test(visit);
+        }
+        if(confirmed){
+          layout=hit;
+          examined=option.preview;
+          break;
+        }
+      }
+      if(layout)break;
+    }
+    if(!layout){
+      progress('点数と負担額を上下の表で照合しています…');
+      for(const option of ranked){
+        c=correctTaper(rotate(option.region,option.angle,1),option.taper??0);
+        sx=c.width/option.preview.width;
+        sy=c.height/option.preview.height;
+        for(const hit of option.matches){
+          if(!hit.visitEnd||!hit.right||!hit.left||hit.left.yy.length<4||hit.left.xx.length<4)continue;
+          const {xx,yy}=hit.left;
+          const upperPoints=(await readNumber(hit.xs[3],hit.xs[4],hit.b,hit.z)).value;
+          const lowerPoints=(await readNumber(xx.at(-3),xx.at(-2),yy.at(-2),yy.at(-1))).value;
+          if(!upperPoints||Number(upperPoints)<=0||upperPoints!==lowerPoints)continue;
+          const upperBurden=(await readNumber(hit.xs[4],hit.xs[5],hit.b,hit.z)).value;
+          const lowerBurden=(await readNumber(xx.at(-2),xx.at(-1),yy.at(-2),yy.at(-1))).value;
+          if(upperBurden===null||upperBurden!==lowerBurden)continue;
+          layout=hit;
+          examined=option.preview;
+          $('raw').textContent+='合計行：上下の点数・負担額で照合\n';
+          break;
+        }
+        if(layout)break;
+      }
+    }
+    if(!layout){
+      progress('合計行を確認できません。カメラを紙と平行にし、日付と左右の集計表が入るように撮り直してください。');
+      return;
+    }
+    $('raw').textContent+='画像補正：傾き '+layouts.find(option=>option.matches.includes(layout)).angle+'°\n';
+    const headerEnd=Math.min(layout.first,Math.floor(c.height/sy*(rect ? .25 : .22)));
+    if(headerEnd>8){
+      await worker.setParameters({tessedit_pageseg_mode:'6'});
+      $('date').value=extractDate(await label(layout.xs[0],layout.xs.at(-1),0,headerEnd,'令和元年月日R0123456789./-'));
+      await worker.setParameters({tessedit_pageseg_mode:'7'});
+    }
+    const {xs,b,z,left,right}=layout;
+    for(const [id,i] of [['points',3],['burden',4],['self',7],['goods',8],['previous',9],['receipt',10],['diff',11]])
+      await cell(id,xs[i],xs[i+1],b,z);
+    if(left&&left.xx.length>=4){
+      const {yy,xx}=left;
+      const keys=[[/社保|社会保険/,'sp','social'],[/国保|国民健康保険/,'np','national'],[/後期/,'ep','elder'],[/保険(?:証)?(?:なし|無し|無)/,'xp','none']];
+      const found=new Map();
+      for(let i=0;i<yy.length-1;i++){
+        const labelEnd=Math.round((xx[0]+xx[1])*.5);
+        const t=await label(xx[0],labelEnd,yy[i],yy[i+1],'社保会険国民健康後期高齢者証なし無し無合計');
+        if(/合計/.test(t)&&i===yy.length-2)found.set('terminal',i);
+        const key=keys.find(([re])=>re.test(t));
+        if(key)found.set(key,found.has(key)?null:i);
+      }
+      for(const key of keys){
+        const [,p,m]=key,i=found.get(key);
+        if(i==null)continue;
+        await cell(p,xx.at(-3),xx.at(-2),yy[i],yy[i+1]);
+        await cell(m,xx.at(-2),xx.at(-1),yy[i],yy[i+1]);
+      }
+      const core=keys.slice(0,3).every((key,i)=>found.get(key)===i);
+      const terminal=found.get('terminal');
+      const knownRows=new Set(keys.map(key=>found.get(key)).filter(i=>i!=null));
+      const complete=terminal>=1&&knownRows.size===terminal&&
+        Array.from({length:terminal},(_,i)=>knownRows.has(i)).every(Boolean);
+      if(complete){
+        for(const key of keys){
+          if(!found.has(key)){
+            $(key[1]).value='0';
+            $(key[2]).value='0';
+          }
+        }
+        $('raw').textContent+='保険種別表：合計までの行を確認し、省略された区分は0\n';
+      }else if(core&&yy.length===4&&closedBelow(evidence(examined),xx[0],xx.at(-1),yy)){
+        $('none').value='0';
+        $('xp').value='0';
+        $('raw').textContent+='保険証なし：保険種別表が後期の行で終わっているため0として検算\n';
+      }
+    }
+    if(right&&right.xx.length>=3){
+      const {yy,xx}=right;
+      for(let i=0;i<yy.length-1;i++){
+        const t=await label(xx[0],xx.at(-2),yy[i],yy[i+1],'0123456789%対象％');
+        if(/10%/.test(t))await cell('g10',xx.at(-2),xx.at(-1),yy[i],yy[i+1]);
+        else if(/(?:^|[^0-9])8%/.test(t))await cell('g8',xx.at(-2),xx.at(-1),yy[i],yy[i+1]);
+      }
+    }
+    progress('読み取り終了。未確認・検算不一致の項目は原本を確認してください。保険証なしの行がない場合は、原本確認後に金額と点数へ0を入力してください。');
+  }catch(e){
+    progress('読み取り失敗：'+e.message);
+  }finally{
+    busy=false;
+    $('run').disabled=false;
+    check();
+  }
+};
+$('share').onclick=async()=>{let t='日計表 Ver.0.4.6\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
+</script></html>dding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
 </style></head><body><h1>硬貨の境界線テスト v5</h1><p>10円は上下に少し余白を入れ、100円は硬貨列の上下に枠を合わせてください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
