@@ -1,12 +1,12 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>金庫管理 試験アプリ</title><style>body{font-family:system-ui,sans-serif;text-align:center;background:#f2f4f7;margin:0;padding:12px;color:#20252b}h1{font-size:23px;margin:8px}p{margin:8px}canvas{display:block;width:100%;max-width:650px;margin:auto;background:#222;border-radius:10px;touch-action:none}button{font-size:18px;padding:12px 20px;margin:5px;border:0;border-radius:8px;background:#2374c6;color:white}button:disabled{opacity:.4}#count{font-size:36px;font-weight:bold}#status{min-height:1.5em}video{display:none}</style></head><body><h1>金庫管理 試験アプリ</h1><p>Ver.0.3.1　500円硬貨認識テスト</p><p>500円収納場所を指で囲んでください（上下に余白を含めても可）。</p><video id="video" autoplay playsinline muted></video><canvas id="view" width="480" height="640"></canvas><div id="count">― 枚</div><p id="status">カメラ停止中</p><button id="start">カメラ起動</button><button id="stop" disabled>停止</button><button id="reset">枠を解除</button><button id="capture" disabled>撮影・共有</button><p id="captureStatus"></p><p>青枠：硬貨領域候補／緑線：内部境界候補<br>試験用・自動確定なし。空と認識不能は区別せず未判定とします。</p><script>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>金庫管理 試験アプリ</title><style>body{font-family:system-ui,sans-serif;text-align:center;background:#f2f4f7;margin:0;padding:12px;color:#20252b}h1{font-size:23px;margin:8px}p{margin:8px}canvas{display:block;width:100%;max-width:650px;margin:auto;background:#222;border-radius:10px;touch-action:none}button{font-size:18px;padding:12px 20px;margin:5px;border:0;border-radius:8px;background:#2374c6;color:white}button:disabled{opacity:.4}#count{font-size:36px;font-weight:bold}#status{min-height:1.5em}video{display:none}</style></head><body><h1>金庫管理 試験アプリ</h1><p>Ver.0.3.2　500円硬貨認識テスト</p><p>500円収納場所全体を囲み、枠の下端を収納場所の底付近に合わせてください。</p><video id="video" autoplay playsinline muted></video><canvas id="view" width="480" height="640"></canvas><div id="count">― 枚</div><p id="status">カメラ停止中</p><button id="start">カメラ起動</button><button id="stop" disabled>停止</button><button id="reset">枠を解除</button><button id="capture" disabled>撮影・共有</button><p id="captureStatus"></p><p>青枠：硬貨領域候補／緑線：内部境界候補<br>試験用・自動確定なし。空と認識不能は区別せず未判定とします。</p><script>
 const video=document.querySelector('#video'), canvas=document.querySelector('#view'), ctx=canvas.getContext('2d',{willReadFrequently:true}), statusEl=document.querySelector('#status'), count=document.querySelector('#count'), start=document.querySelector('#start'), stop=document.querySelector('#stop');
 const capture=document.querySelector("#capture"), captureStatus=document.querySelector("#captureStatus");
-let stream=null,roi=null,anchor=null,drag=false,raf=0,last=0,result=null;
+let stream=null,roi=null,anchor=null,drag=false,raf=0,last=0,result=null,history=[];
 function point(e){const b=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(canvas.width,(e.clientX-b.left)*canvas.width/b.width)),y:Math.max(0,Math.min(canvas.height,(e.clientY-b.top)*canvas.height/b.height))};}
-canvas.onpointerdown=e=>{if(!stream)return;anchor=point(e);drag=true;result=null;canvas.setPointerCapture(e.pointerId);};
+canvas.onpointerdown=e=>{if(!stream)return;anchor=point(e);drag=true;result=null;history=[];canvas.setPointerCapture(e.pointerId);};
 canvas.onpointermove=e=>{if(!drag)return;const p=point(e);roi={x:Math.min(anchor.x,p.x),y:Math.min(anchor.y,p.y),w:Math.abs(p.x-anchor.x),h:Math.abs(p.y-anchor.y)};};
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=false;last=0;};
-document.querySelector('#reset').onclick=()=>{roi=null;result=null;count.textContent='― 枚';};
+document.querySelector('#reset').onclick=()=>{roi=null;result=null;history=[];count.textContent='― 枚';};
 function analyze(r){
  const x=Math.round(r.x),y=Math.round(r.y),w=Math.min(Math.round(r.w),canvas.width-x),h=Math.min(Math.round(r.h),canvas.height-y);
  if(w<35||h<5)return null;
@@ -18,28 +18,39 @@ function analyze(r){
  // 小さな途切れを埋めるが、背景の長い区間は含めない。
  for(let j=1;j<h-1;j++)if(!mask[j]&&mask[j-1]&&mask[j+1])mask[j]=true;
  let runs=[];for(let j=0;j<h;){if(!mask[j]){j++;continue;}let s=j;while(j<h&&mask[j])j++;runs.push([s,j-1]);}
- runs.sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]));
+ // 下端近傍に接続する候補だけ採用。上方の独立した目盛りを排除。
+ runs=runs.filter(v=>v[1]>=h-1-Math.max(8,Math.round(w*.25)) && v[1]-v[0]>=3);
+ runs.sort((a,b)=>b[1]-a[1] || (b[1]-b[0])-(a[1]-a[0]));
  if(!runs.length)return {n:null,lines:[],message:'硬貨領域を確認できません（空欄または認識不能）'};
  let [top,bot]=runs[0];if(bot-top<3)return {n:null,lines:[],message:'硬貨領域が小さすぎます'};
  // 中央部の輝度プロファイルで内部境界を検出。
  const a=Math.floor(w*.35),b=Math.ceil(w*.70),p=[];
  for(let j=0;j<h;j++){let s=0;for(let i=a;i<b;i++){let k=(j*w+i)*4;s+=.299*d[k]+.587*d[k+1]+.114*d[k+2];}p.push(s/(b-a));}
  const q=p.map((v,j)=>(2*v+(p[j-1]??v)+(p[j+1]??v))/4);
- const gap=Math.max(2,Math.round(w*.035)),span=Math.max(3,Math.round(w*.065)),margin=Math.max(2,Math.round(w*.025));
+ const gap=Math.max(2,Math.round(w*.035)),span=Math.max(3,Math.round(w*.065)),margin=Math.max(2,Math.round(w*.035));
  let peaks=[];for(let j=top+margin;j<=bot-margin;j++){if(q[j]>q[j-1]||q[j]>=q[j+1])continue;let l=q[j],rr=q[j];for(let k=1;k<=span;k++){if(j-k>=top)l=Math.max(l,q[j-k]);if(j+k<=bot)rr=Math.max(rr,q[j+k]);}let strength=Math.min(l,rr)-q[j];if(strength>=4)peaks.push({j,strength});}
  peaks.sort((a,b)=>b.strength-a.strength);let selected=[];for(const v of peaks)if(selected.every(z=>Math.abs(z-v.j)>=gap))selected.push(v.j);selected.sort((a,b)=>a-b);
  return {n:selected.length+1,lines:selected.map(j=>y+j),top:y+top,bot:y+bot,message:'青枠＝硬貨領域候補・緑線＝内部境界。実物と照合してください'};
 }
-function frame(t){if(!stream)return;if(video.readyState>=2){ctx.drawImage(video,0,0,canvas.width,canvas.height);if(roi){if(!drag&&t-last>180){result=analyze(roi);last=t;}ctx.strokeStyle='#ffcf50';ctx.lineWidth=2;ctx.strokeRect(roi.x,roi.y,roi.w,roi.h);if(result&&!drag){ctx.strokeStyle='#39ff85';ctx.lineWidth=1.5;for(const y of result.lines){ctx.beginPath();ctx.moveTo(roi.x+roi.w*.35,y);ctx.lineTo(roi.x+roi.w*.70,y);ctx.stroke();}if(result.top!==undefined){ctx.strokeStyle='#42bfff';ctx.lineWidth=2;ctx.strokeRect(roi.x,result.top,roi.w,result.bot-result.top+1);}count.textContent=result.n===null?'未判定':result.n+' 枚（候補）';statusEl.textContent=result.message;}else{count.textContent='― 枚';statusEl.textContent='硬貨全体を囲んでください';}}else{statusEl.textContent='硬貨の山を指で囲んでください';count.textContent='― 枚';}}raf=requestAnimationFrame(frame);}
-start.onclick=async()=>{start.disabled=true;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});video.srcObject=stream;await video.play();const scale=Math.min(1,900/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);roi=null;result=null;stop.disabled=false;capture.disabled=false;raf=requestAnimationFrame(frame);}catch(e){halt();statusEl.textContent='起動エラー：'+e.message;}};
-function halt(){cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;roi=null;result=null;ctx.clearRect(0,0,canvas.width,canvas.height);count.textContent='― 枚';statusEl.textContent='カメラ停止中';start.disabled=false;stop.disabled=true;capture.disabled=true;}stop.onclick=halt;window.addEventListener('pagehide',halt);
+function stabilize(raw){
+ if(!raw||raw.n===null){history=[];return raw;}
+ history.push(raw);if(history.length>7)history.shift();
+ const median=a=>a.slice().sort((a,b)=>a-b)[Math.floor(a.length/2)];
+ const top=median(history.map(v=>v.top)),bot=median(history.map(v=>v.bot));
+ const votes=history.filter(v=>v.n===raw.n && Math.abs(v.top-top)<=3 && Math.abs(v.bot-bot)<=3).length;
+ const stable=history.length>=5 && votes>=Math.ceil(history.length*.8);
+ return {...raw,top,bot,n:stable?raw.n:null,message:stable?'安定候補（実物と照合）':'判定不安定・解析中：枠の下端を収納場所の底に合わせてください'};
+}
+function frame(t){if(!stream)return;if(video.readyState>=2){ctx.drawImage(video,0,0,canvas.width,canvas.height);if(roi){if(!drag&&t-last>180){result=stabilize(analyze(roi));last=t;}ctx.strokeStyle='#ffcf50';ctx.lineWidth=2;ctx.strokeRect(roi.x,roi.y,roi.w,roi.h);if(result&&!drag){ctx.strokeStyle='#39ff85';ctx.lineWidth=1.5;for(const y of result.lines){ctx.beginPath();ctx.moveTo(roi.x+roi.w*.35,y);ctx.lineTo(roi.x+roi.w*.70,y);ctx.stroke();}if(result.top!==undefined){ctx.strokeStyle='#42bfff';ctx.lineWidth=2;ctx.strokeRect(roi.x,result.top,roi.w,result.bot-result.top+1);}count.textContent=result.n===null?'未判定':result.n+' 枚（候補）';statusEl.textContent=result.message;}else{count.textContent='― 枚';statusEl.textContent='硬貨全体を囲んでください';}}else{statusEl.textContent='硬貨の山を指で囲んでください';count.textContent='― 枚';}}raf=requestAnimationFrame(frame);}
+start.onclick=async()=>{start.disabled=true;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});video.srcObject=stream;await video.play();const scale=Math.min(1,900/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);roi=null;result=null;history=[];stop.disabled=false;capture.disabled=false;raf=requestAnimationFrame(frame);}catch(e){halt();statusEl.textContent='起動エラー：'+e.message;}};
+function halt(){cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;roi=null;result=null;history=[];ctx.clearRect(0,0,canvas.width,canvas.height);count.textContent='― 枚';statusEl.textContent='カメラ停止中';start.disabled=false;stop.disabled=true;capture.disabled=true;}stop.onclick=halt;window.addEventListener('pagehide',halt);
 
 capture.onclick=async()=>{
  if(!stream||video.readyState<2)return;
  const out=document.createElement('canvas');out.width=canvas.width;out.height=canvas.height+100;
  const c=out.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,out.width,out.height);c.drawImage(canvas,0,0);
  c.fillStyle='#20252b';c.font='bold 24px sans-serif';c.fillText('500円：'+count.textContent,12,canvas.height+30);
- c.font='15px sans-serif';c.fillText(new Date().toLocaleString('ja-JP')+'  Ver.0.3.1',12,canvas.height+55);
+ c.font='15px sans-serif';c.fillText(new Date().toLocaleString('ja-JP')+'  Ver.0.3.2',12,canvas.height+55);
  c.fillText('黄色：指定枠　青：硬貨領域　緑：境界候補',12,canvas.height+80);
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  // 同期的に画像を生成し、共有操作のユーザー操作権限を維持する。
