@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v5</h1><p>10円は上下に少し余白を入れ、100円は硬貨列の上下に枠を合わせてください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+</style></head><body><h1>硬貨の境界線テスト v6</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -25,6 +25,40 @@ function copperBounds(pixels,w,h){
  }
  if(first>=0 && (!best||last-first>best[1]-best[0]))best=[first,last];
  return best&&best[1]-best[0]>=Math.max(60,h*.32)?[best[0],best[1]+1]:null;
+}
+
+function silverBounds(pixels,w,h){
+ const luminance=(x,y)=>{
+  const p=(y*w+x)*4;
+  return .299*pixels[p]+.587*pixels[p+1]+.114*pixels[p+2];
+ };
+ // ギザによる細かい横方向の明暗が、複数の帯で同時に続く範囲を探す。
+ const rows=Array.from({length:h},(_,y)=>{
+  const bands=[.23,.42,.61].map(fraction=>{
+   const start=Math.max(2,Math.floor(fraction*w)),end=Math.min(w-2,Math.ceil((fraction+.16)*w));
+   let textured=0,bright=0;
+   for(let x=start;x<end;x++){
+    const value=luminance(x,y);
+    if(value>=82)bright++;
+    if(Math.abs(value-(luminance(x-2,y)+luminance(x+2,y))/2)>=4)textured++;
+   }
+   return bright>=(end-start)*.65&&textured>=(end-start)*.23;
+  });
+  return bands.filter(Boolean).length>=2;
+ });
+ const supported=rows.map((_,y)=>rows.slice(Math.max(0,y-2),y+3).filter(Boolean).length>=3);
+ const bridge=Math.max(3,Math.round(h*.047));
+ let start=-1,last=-1,best=null;
+ for(let y=0;y<h;y++){
+  if(!supported[y])continue;
+  if(start<0||y-last>bridge){
+   if(start>=0&&(!best||last-start>best[1]-best[0]))best=[start,last];
+   start=y;
+  }
+  last=y;
+ }
+ if(start>=0&&(!best||last-start>best[1]-best[0]))best=[start,last];
+ return best&&best[1]-best[0]>=Math.max(55,h*.44)?[best[0],best[1]+1]:null;
 }
 
 function trace(gray,w,h,silver=false){
@@ -148,11 +182,11 @@ view.onpointerup=e=>{
  zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
  const pixels=zoom.getImageData(0,0,cw,ch).data;
  const silver=document.querySelector('#coin').value==='100';
- const bounds=silver?[0,ch]:copperBounds(pixels,cw,ch);
+ const bounds=silver?silverBounds(pixels,cw,ch):copperBounds(pixels,cw,ch);
  if(!bounds){
   crop.hidden=false;
   paint([x,y,w,h]);
-  status.textContent='未判定。10円硬貨の列を1つ囲んでください。';
+  status.textContent='未判定。硬貨列の上下端を特定できませんでした。';
   return;
  }
  const [top,bottom]=bounds;
