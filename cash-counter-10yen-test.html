@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v7</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+</style></head><body><h1>硬貨の境界線テスト v8</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -59,6 +59,42 @@ function silverBounds(pixels,w,h){
  }
  if(start>=0&&(!best||last-start>best[1]-best[0]))best=[start,last];
  return best&&best[1]-best[0]>=Math.max(55,h*.44)?[best[0],best[1]+1]:null;
+}
+
+function autoSilverTop(pixels,w,h,bottom){
+ const left=Math.max(3,Math.round(w*.20));
+ const right=Math.min(w-3,Math.round(w*.80));
+ const lum=(x,y)=>{const i=(y*w+x)*4;return .299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2];};
+ // ギザは隣接する画像行でもほぼ同じ横位置に現れ、目盛りや数字では途切れやすい。
+ const profiles=Array.from({length:bottom},(_,y)=>Array.from({length:right-left},(_,i)=>{
+  const x=left+i;
+  return lum(x,y)-(lum(x-2,y)+lum(x+2,y))/2;
+ }));
+ const matches=profiles.map((row,y)=>{
+  if(y<2)return false;
+  const prior=profiles[y-2];
+  let bands=0;
+  for(let band=0;band<3;band++){
+   const a=Math.floor(row.length*band/3),b=Math.floor(row.length*(band+1)/3);
+   let power=0,product=0,other=0,hits=0,turns=0;
+   for(let i=a;i<b;i++){
+    power+=row[i]*row[i];other+=prior[i]*prior[i];product+=row[i]*prior[i];
+    if(Math.abs(row[i])>=5)hits++;
+    if(i>a&&row[i]*row[i-1]<-4)turns++;
+   }
+   if(hits>=(b-a)*.30&&turns>=(b-a)*.20&&product>=.65*Math.sqrt(power*other))bands++;
+  }
+  return bands>=2;
+ });
+ const window=Math.max(9,Math.round(h*.045));
+ const support=(a,b)=>matches.slice(a,b).filter(Boolean).length;
+ for(let y=0;y+3*window<bottom;y++){
+  if(support(y,y+window)<window*.70||support(y+window,y+3*window)<window*1.25)continue;
+  if(y<3||support(Math.max(0,y-window),y)>Math.max(1,Math.min(y,window)*.30))continue;
+  const first=matches.indexOf(true,y);
+  return first<0?null:Math.max(0,first-2);
+ }
+ return null;
 }
 
 function trace(gray,w,h,silver=false){
@@ -190,6 +226,12 @@ view.onpointerup=e=>{
  const bottom=silver?(silverBounds(pixels,cw,ch)?.[1]??null):null;
  selection={box:[x,y,w,h],pixels,cw,ch,silver,bottom};
  if(silver && bottom!==null){
+  const top=autoSilverTop(pixels,cw,ch,bottom);
+  if(top!==null && top<bottom-55){
+   analyzeSelection(top,true);
+   if(!status.textContent.startsWith('未判定'))return;
+   zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
+  }
   zoom.strokeStyle='#55caff';zoom.lineWidth=1;
   zoom.beginPath();zoom.moveTo(cw*.20,bottom-1);zoom.lineTo(cw*.80,bottom-1);zoom.stroke();
   status.textContent='拡大画像で、一番上の硬貨の上端をタップしてください。';
@@ -205,7 +247,7 @@ crop.onclick=e=>{
  const row=Math.max(0,Math.min(selection.ch-1,Math.round((e.clientY-rectangle.top)*selection.ch/rectangle.height)));
  analyzeSelection(row);
 };
-function analyzeSelection(markedTop){
+function analyzeSelection(markedTop,automatic=false){
  const {box,pixels,cw,ch,silver,bottom}=selection;
  const bounds=silver?(bottom===null||markedTop>=bottom-55?null:[markedTop,bottom]):copperBounds(pixels,cw,ch);
  if(!bounds){
@@ -238,6 +280,7 @@ function analyzeSelection(markedTop){
   zoom.stroke();
  }
  status.textContent=(count===null?'未判定':count+'枚（候補）')+' ／ 検出した内部境界 '+lines.length+'本'+(lines.some(line=>line.weak)?'（黄色は弱い境界）':'');
+ if(automatic && count!==null)status.textContent+=' ／ 上端自動。水色線がずれていたら上端をタップしてください。';
  crop.hidden=false;
  paint(box);
 }
