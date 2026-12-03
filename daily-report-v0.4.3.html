@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.4</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}</style><h1>日計表読み取り Ver.0.4.4</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><button id="share">検証結果を共有</button><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.5</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}</style><h1>日計表読み取り Ver.0.4.5</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><button id="share">検証結果を共有</button><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
 const $=id=>document.getElementById(id), cv=$('preview'), ctx=cv.getContext('2d'), src=document.createElement('canvas');let pdf=null,page=1,rect=null,start=null,busy=false,worker=null;
 const fields=[['date','診療日'],['points','保険点数'],['self','自費'],['goods','物販'],['social','社保'],['national','国保'],['elder','後期'],['none','保険証なし'],['previous','前回差額'],['diff','差額'],['receipt','領収額'],['burden','印字された負担額合計'],['sp','社保点数'],['np','国保点数'],['ep','後期点数'],['xp','保険証なし点数'],['g10','物販10%対象'],['g8','物販8%対象']];
 for(const [id,label] of fields){let tr=$('fields').insertRow();tr.insertCell().textContent=label;let el=document.createElement('input');el.id=id;el.type=id==='date'?'date':'text';if(id!=='date')el.inputMode='text';el.placeholder='未確認';el.oninput=check;tr.insertCell().append(el)}
@@ -195,6 +195,46 @@ function numeric(text) {
   const value=Number(t.replace(/,/g,''));
   return Number.isSafeInteger(value)?String(value):null;
 }
+function trimNumericInk(canvas) {
+  const {width:w,height:h}=canvas;
+  const rgba=canvas.getContext('2d').getImageData(0,0,w,h).data;
+  const rows=new Uint16Array(h), columns=new Uint16Array(w);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(rgba[(y*w+x)*4]<170){rows[y]++;columns[x]++}
+  }
+  let x1=w,y1=h,x2=-1,y2=-1;
+  for(let y=0;y<h;y++){
+    if(rows[y]>w*.80)continue;
+    for(let x=0;x<w;x++){
+      if(columns[x]>h*.78||rgba[(y*w+x)*4]>=170)continue;
+      x1=Math.min(x1,x);x2=Math.max(x2,x);
+      y1=Math.min(y1,y);y2=Math.max(y2,y);
+    }
+  }
+  if(x2-x1<2||y2-y1<3)return null;
+  const width=x2-x1+1,height=y2-y1+1;
+  const scale=Math.min(3,Math.max(.65,45/height));
+  const pad=12;
+  const result=document.createElement('canvas');
+  result.width=Math.ceil(width*scale)+2*pad;
+  result.height=Math.ceil(height*scale)+2*pad;
+  const g=result.getContext('2d');
+  g.fillStyle='white';
+  g.fillRect(0,0,result.width,result.height);
+  g.imageSmoothingEnabled=true;
+  // Copy only the retained ink, with a clean margin for single-word OCR.
+  const clean=canvas.getContext('2d').getImageData(x1,y1,width,height);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(rows[y+y1]<=w*.80&&columns[x+x1]<=h*.78)continue;
+    const p=(y*width+x)*4;
+    clean.data[p]=clean.data[p+1]=clean.data[p+2]=255;
+  }
+  const ink=document.createElement('canvas');
+  ink.width=width;ink.height=height;
+  ink.getContext('2d').putImageData(clean,0,0);
+  g.drawImage(ink,pad,pad,width*scale,height*scale);
+  return result;
+}
 function chooseNumber(first,second) {
   if(first.value!==null&&first.value===second.value&&Math.min(first.confidence,second.confidence)>=45)return first.value;
   if(first.value!==null&&first.confidence>=87&&second.value===null)return first.value;
@@ -278,13 +318,24 @@ $('run').onclick=async()=>{
       const px=Math.max(1,Math.round((x2-x1)*.035));
       const py=Math.max(1,Math.round((y2-y1)*.12));
       if(x2-x1<=2*px||y2-y1<=2*py)return {value:null,first:0,second:0};
-      async function scan(contrast){
-        const image=patch(c,(x1+px)*sx,(y1+py)*sy,(x2-x1-2*px)*sx,(y2-y1-2*py)*sy,3,contrast);
+      const boxes=[1,2].map(contrast=>patch(c,(x1+px)*sx,(y1+py)*sy,(x2-x1-2*px)*sx,(y2-y1-2*py)*sy,3,contrast));
+      const trimmed=boxes.map(trimNumericInk);
+      async function scan(image,mode){
+        await nw.setParameters({tessedit_pageseg_mode:String(mode)});
         const {data}=await nw.recognize(image);
         return {value:numeric(data.text),confidence:data.confidence};
       }
-      const first=await scan(1), second=await scan(2);
-      return {value:chooseNumber(first,second),first:first.confidence,second:second.confidence};
+      const first=await scan(trimmed[0]??boxes[0],7);
+      const second=await scan(trimmed[1]??boxes[1],7);
+      let value=chooseNumber(first,second);
+      if(trimmed[1]&&(value===null||Math.min(first.confidence,second.confidence)<82)){
+        const third=await scan(trimmed[1],8);
+        const readings=[first,second,third];
+        const valid=readings.filter(item=>item.value!==null&&item.confidence>=55);
+        const candidates=new Set(valid.map(item=>item.value));
+        value=candidates.size===1&&valid.length>=2?valid[0].value:null;
+      }
+      return {value,first:first.confidence,second:second.confidence};
     }
     async function cell(id,x1,x2,y1,y2){
       progress('数字を読み取り中：'+fields.find(v=>v[0]===id)[1]);
@@ -405,5 +456,5 @@ $('run').onclick=async()=>{
     check();
   }
 };
-$('share').onclick=async()=>{let t='日計表 Ver.0.4.4\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
+$('share').onclick=async()=>{let t='日計表 Ver.0.4.5\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
 </script></html>
