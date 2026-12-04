@@ -1,19 +1,19 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.16</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}#row-choice{background:#fff;padding:12px;margin:12px 0;border:1px solid #b5c9df}#row-choice article{margin:12px 0;padding-top:8px;border-top:1px solid #ddd}#row-choice canvas{width:100%;height:auto;touch-action:auto;display:block}#row-choice p{margin:4px 0}</style><h1>日計表読み取り Ver.0.4.16</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><label class="pick" id="extra-label">保険種別表を追加撮影<input hidden type="file" accept="image/*" capture="environment" id="extra-camera"></label><label class="pick">保険種別表の画像を選択<input hidden type="file" accept="image/*" id="extra-file"></label><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><section id="row-choice" hidden aria-label="合計行の確認"></section><button id="share">検証結果を共有</button><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre><div id="numeric-samples"></div></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.17</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}#row-choice{background:#fff;padding:12px;margin:12px 0;border:1px solid #b5c9df}#row-choice article{margin:12px 0;padding-top:8px;border-top:1px solid #ddd}#row-choice canvas{width:100%;height:auto;touch-action:auto;display:block}#row-choice p{margin:4px 0}</style><h1>日計表読み取り Ver.0.4.17</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><label class="pick" id="extra-label">保険種別表を追加撮影<input hidden type="file" accept="image/*" capture="environment" id="extra-camera"></label><label class="pick">保険種別表の画像を選択<input hidden type="file" accept="image/*" id="extra-file"></label><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><section id="row-choice" hidden aria-label="合計行の確認"></section><button id="share">検証結果を共有</button><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre><div id="numeric-samples"></div></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
 const $=id=>document.getElementById(id), cv=$('preview'), ctx=cv.getContext('2d'), src=document.createElement('canvas');let pdf=null,page=1,rect=null,start=null,busy=false,worker=null;
 const fields=[['date','診療日'],['points','保険点数'],['self','自費'],['goods','物販'],['social','社保'],['national','国保'],['elder','後期'],['none','保険証なし'],['previous','前回差額'],['diff','差額'],['receipt','領収額'],['burden','印字された負担額合計'],['sp','社保点数'],['np','国保点数'],['ep','後期点数'],['xp','保険証なし点数']];
-for(const [id,label] of fields){let tr=$('fields').insertRow();tr.insertCell().textContent=label;let el=document.createElement('input');el.id=id;el.type=id==='date'?'date':'text';if(id!=='date')el.inputMode='text';el.placeholder='未確認';el.oninput=check;tr.insertCell().append(el)}
+for(const [id,label] of fields){let tr=$('fields').insertRow();tr.insertCell().textContent=label;let el=document.createElement('input');el.id=id;el.type=id==='date'?'date':'text';if(id==='date'){el.value=tokyoDate();el.setAttribute('aria-label','診療日');}if(id!=='date')el.inputMode='text';el.placeholder='未確認';el.oninput=check;tr.insertCell().append(el)}
 function check(){let n=id=>{let s=$(id).value.trim().replace(/,/g,'');return /^-?\d+$/.test(s)?Number(s):null}, out=[];function test(label,ids,target){let a=ids.map(n),b=n(target);if(a.includes(null)||b===null){out.push([label+'：未確認','']);return}let sum=a.reduce((s,v,i)=>s+v*(ids[i]==='diff'?-1:1),0);out.push([label+'：'+(sum===b?'一致':'不一致・原本を確認')+'（計算 '+sum.toLocaleString()+' / 印字 '+b.toLocaleString()+'）',sum===b?'ok':'bad']);return sum===b}test('負担額',['social','national','elder','none'],'burden');test('点数',['sp','np','ep','xp'],'points');let ok=test('領収額',['burden','self','goods','previous','diff'],'receipt');let r=n('receipt');if(ok&&r>=0)out.push(['封筒収納候補：'+(Math.floor(r/1000)*1000).toLocaleString()+' ＋ '+(r%1000)+'円','ok']);$('checks').replaceChildren(...out.map(([t,c])=>{let p=document.createElement('p');p.textContent=t;p.className=c;return p}))}
 function draw(){cv.width=src.width;cv.height=src.height;ctx.drawImage(src,0,0);if(rect){ctx.strokeStyle='#e5a500';ctx.lineWidth=5;ctx.strokeRect(rect.x,rect.y,rect.w,rect.h)}cv.hidden=false;$('run').disabled=busy}
 function pos(e){let b=cv.getBoundingClientRect();return {x:(e.clientX-b.left)*cv.width/b.width,y:(e.clientY-b.top)*cv.height/b.height}}cv.onpointerdown=e=>{if(busy)return;start=pos(e);cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!start)return;let p=pos(e);rect={x:Math.min(p.x,start.x),y:Math.min(p.y,start.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};draw()};cv.onpointercancel=()=>{start=null;rect=null;draw()};cv.onpointerup=()=>{start=null;if(rect&&(rect.w<20||rect.h<20)){rect=null;draw()}};$('reset').onclick=()=>{rect=null;if(src.width&& !cv.hidden)draw()};
 async function renderPage(){let p=await pdf.getPage(page),v=p.getViewport({scale:Math.min(2.5,3200/p.getViewport({scale:1}).width)});src.width=v.width;src.height=v.height;await p.render({canvasContext:src.getContext('2d'),viewport:v}).promise;rect=null;draw();$('status').textContent=`PDF ${page}/${pdf.numPages} ページ`;$('prev').hidden=page===1;$('next').hidden=page===pdf.numPages}
 let supplement=false;
-async function load(f,extra=false){if(!f||busy)return;if(extra&&[$('points').value,$('burden').value].some(s=>{const value=numeric(s);return value===null||Number(value)<0})){progress('先に1枚目の合計点数と負担額を確認してください。');return;}supplement=extra;busy=true;$('run').disabled=true;cv.hidden=true;try{if(!extra){fields.forEach(([id])=>$(id).value='');$('raw').textContent='';$('numeric-samples').replaceChildren();}check();$('status').textContent='読み込み中';pdf=null;$('prev').hidden=$('next').hidden=true;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;page=pdf.numPages;await renderPage()}else{let url=URL.createObjectURL(f);try{let im=new Image();im.src=url;await im.decode();let scale=Math.min(1,3000/Math.max(im.width,im.height));src.width=Math.round(im.width*scale);src.height=Math.round(im.height*scale);src.getContext('2d').drawImage(im,0,0,src.width,src.height);rect=null;draw();$('status').textContent=extra?'保険種別表の外枠と合計行を含めて、読み取り開始を押してください。':'撮影画像を確認してください'}finally{URL.revokeObjectURL(url)}}}catch(e){$('status').textContent='読み込み失敗：'+e.message}finally{busy=false;$('run').disabled=cv.hidden}}for(let id of ['camera','file'])$(id).onchange=e=>{load(e.target.files[0]);e.target.value=''};for(const id of ['extra-camera','extra-file'])$(id).onchange=e=>{load(e.target.files[0],true);e.target.value=''};
+async function load(f,extra=false){if(!f||busy)return;if(extra&&[$('points').value,$('burden').value].some(s=>{const value=numeric(s);return value===null||Number(value)<0})){progress('先に1枚目の合計点数と負担額を確認してください。');return;}supplement=extra;busy=true;$('run').disabled=true;cv.hidden=true;try{if(!extra){fields.forEach(([id])=>{if(id!=='date')$(id).value='';});$('raw').textContent='';$('numeric-samples').replaceChildren();}check();$('status').textContent='読み込み中';pdf=null;$('prev').hidden=$('next').hidden=true;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;page=pdf.numPages;await renderPage()}else{let url=URL.createObjectURL(f);try{let im=new Image();im.src=url;await im.decode();let scale=Math.min(1,3000/Math.max(im.width,im.height));src.width=Math.round(im.width*scale);src.height=Math.round(im.height*scale);src.getContext('2d').drawImage(im,0,0,src.width,src.height);rect=null;draw();$('status').textContent=extra?'保険種別表の外枠と合計行を含めて、読み取り開始を押してください。':'撮影画像を確認してください'}finally{URL.revokeObjectURL(url)}}}catch(e){$('status').textContent='読み込み失敗：'+e.message}finally{busy=false;$('run').disabled=cv.hidden}}for(let id of ['camera','file'])$(id).onchange=e=>{load(e.target.files[0]);e.target.value=''};for(const id of ['extra-camera','extra-file'])$(id).onchange=e=>{load(e.target.files[0],true);e.target.value=''};
 async function changePage(next){
   if(busy||!pdf||next<1||next>pdf.numPages)return;
   busy=true;
   $('run').disabled=true;
   cv.hidden=true;
-  fields.forEach(([id])=>$(id).value='');
+  fields.forEach(([id])=>{if(id!=='date')$(id).value='';});
   $('raw').textContent='';$('numeric-samples').replaceChildren();
   check();
   try{page=next;await renderPage()}
@@ -340,15 +340,9 @@ function consensus(readings) {
   const candidates=new Set(valid.map(item=>item.value));
   return candidates.size===1&&valid.length>=2?valid[0].value:null;
 }
-function extractDate(text) {
-  const t=text.normalize('NFKC').replace(/\s/g,'');
-  const era=t.match(/(?:令和|R)(元|\d{1,2})年?(\d{1,2})月(\d{1,2})(?:日|$)/);
-  const west=t.match(/(20\d{2})[年./-](\d{1,2})[月./-](\d{1,2})日?/);
-  if(!era&&!west)return '';
-  const m=era||west, y=era?2018+(m[1]==='元'?1:Number(m[1])):Number(m[1]);
-  const iso=[y,m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');
-  const stamp=Date.parse(iso+'T00:00:00Z');
-  return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===iso?iso:'';
+function tokyoDate(now=new Date()) {
+  const parts=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+  return ['year','month','day'].map(type=>parts.find(part=>part.type===type).value).join('-');
 }
 function selectSummaryRow(ranked) {
   const panel=$('row-choice');
@@ -406,7 +400,7 @@ $('run').onclick=async()=>{
   progress('集計欄を探しています…');
   try{
     if(!supplement){
-      fields.forEach(([id])=>$(id).value='');
+      fields.forEach(([id])=>{if(id!=='date')$(id).value='';});
       $('raw').textContent='';$('numeric-samples').replaceChildren();
     }
     check();
@@ -652,24 +646,6 @@ $('run').onclick=async()=>{
       $('raw').textContent+='合計行：候補を手動で選択\n';
     }
     $('raw').textContent+='画像補正：傾き '+layouts.find(option=>option.matches.includes(layout)).angle+'°\n';
-    const headerEnd=Math.min(layout.first,Math.floor(c.height/sy*(rect ? .25 : .22)));
-    if(headerEnd>8){
-      await worker.setParameters({tessedit_pageseg_mode:'6'});
-      $('date').value=extractDate(await label(layout.xs[0],layout.xs.at(-1),0,headerEnd,'令和元年月日R0123456789./-'));
-      await worker.setParameters({tessedit_pageseg_mode:'7'});
-    }
-    if(!$('date').value){
-      // Layout-specific header with the diagnosis date centered above the table.
-      const width=layout.xs.at(-1)-layout.xs[0];
-      const top=Math.max(0,layout.b-Math.round((layout.z-layout.b)*5.1));
-      const end=layout.a??layout.b;
-      if(end-top>=9&&top<c.height/sy*.23){
-        await worker.setParameters({tessedit_pageseg_mode:'7'});
-        const title=await label(Math.round(layout.xs[0]+width*.20),Math.round(layout.xs[0]+width*.77),
-          top,end,'令和元年月日R0123456789./-',2);
-        $('date').value=extractDate(title);
-      }
-    }
     const {xs,b,z}=layout;
     const h=z-b, below=layout.visitEnd??z, margin=Math.max(3,Math.round(h*.35));
     const grid=evidence(examined);
@@ -782,5 +758,5 @@ $('run').onclick=async()=>{
     check();
   }
 };
-$('share').onclick=async()=>{let t='日計表 Ver.0.4.16\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
+$('share').onclick=async()=>{let t='日計表 Ver.0.4.17\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
 </script></html>
