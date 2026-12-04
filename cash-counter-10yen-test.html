@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v18</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
+</style></head><body><h1>硬貨の境界線テスト v19</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -424,6 +424,17 @@ crop.onclick=e=>{
   delete selection.manualTop;
   analyzeSelection(top,row+1);
   return;
+ }
+ // 手動で指定した上端より下だけを使い、上の目盛りや余白を下端検出に含めない。
+ const {pixels,cw,ch}=selection;
+ const local=ch-row>=55?silverBounds(pixels.subarray(row*cw*4),cw,ch-row):null;
+ if(local){
+  const bottom=row+local[1];
+  if(bottom-row>=55&&analyzeSelection(row,bottom)){
+   selection.bottom=bottom;
+   adjust.hidden=false;
+   return;
+  }
  }
  if(selection.bottom!==null&&row<selection.bottom-55&&analyzeSelection(row,selection.bottom))return;
  selection.manualTop=row;
