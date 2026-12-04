@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v15</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
+</style></head><body><h1>硬貨の境界線テスト v16</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -338,6 +338,24 @@ view.onpointerup=e=>{
    const estimates=shoulders===null?[arc,reeds]:[shoulders,arc,reeds].filter(top=>top!==null&&Math.abs(top-shoulders)<=cw*.06);
    const stable=stableSilverTop(pixels,cw,bottom,estimates);
    if(stable!==null&&analyzeSelection(stable,bottom,true))return;
+   // 狭い枠で側面が欠けた場合だけ、元画像から左右を少し広く取り直す。
+   const padding=Math.max(2,Math.round(w*.11));
+   const widerX=Math.max(0,x-padding),widerRight=Math.min(view.width,x+w+padding);
+   if(x-widerX>=padding && widerRight-x-w>=padding){
+    const widerWidth=widerRight-widerX;
+    const widerCanvas=document.createElement('canvas');
+    widerCanvas.width=Math.min(320,widerWidth);
+    widerCanvas.height=ch;
+    const context=widerCanvas.getContext('2d');
+    context.drawImage(photo,widerX,y,widerWidth,h,0,0,widerCanvas.width,ch);
+    const expanded=context.getImageData(0,0,widerCanvas.width,ch).data;
+    const widerBottom=silverBounds(expanded,widerCanvas.width,ch)?.[1]??null;
+    if(widerBottom!==null&&Math.abs(widerBottom-bottom)<=Math.max(3,ch*.015)){
+     const edge=silverShoulderTop(expanded,widerCanvas.width,widerBottom);
+     const widerTop=stableSilverTop(expanded,widerCanvas.width,widerBottom,[edge]);
+     if(widerTop!==null&&analyzeSelection(widerTop,bottom,true))return;
+    }
+   }
    selection.shownTop=stable??arc??reeds??Math.round(ch*.08);
    zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
    zoom.strokeStyle='#55caff';zoom.lineWidth=1;
