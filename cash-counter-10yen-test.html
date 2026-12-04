@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v16</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
+</style></head><body><h1>硬貨の境界線テスト v17</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -266,6 +266,27 @@ function stableSilverTop(pixels,w,bottom,candidates){
  }
  return null;
 }
+function hasSilverShoulderSeams(gray,w,h,lines){
+ for(const line of lines.slice(0,2)){
+  for(const side of [[.13,.30],[.70,.87]]){
+   let support=0;
+   for(let i=0;i<9;i++){
+    const x=Math.round(w*(side[0]+(side[1]-side[0])*i/8));
+    const t=(x-w*.15)/(w*.70);
+    const y=Math.round(line.y+line.bend*(2*t-1)**2+line.tilt*(t-.5));
+    let contrast=0;
+    for(let dy=-2;dy<=2;dy++){
+     const at=y+dy;
+     if(at<2||at+2>=h)continue;
+     contrast=Math.max(contrast,(gray[(at-2)*w+x]+gray[(at+2)*w+x])/2-gray[at*w+x]);
+    }
+    if(contrast>=3)support++;
+   }
+   if(support<4)return false;
+  }
+ }
+ return lines.length>=2;
+}
 const input=document.querySelector('#photo'),view=document.querySelector('#view');
 const crop=document.querySelector('#crop'),status=document.querySelector('#status');
 const ctx=view.getContext('2d',{willReadFrequently:true}),zoom=crop.getContext('2d');
@@ -413,6 +434,7 @@ function analyzeSelection(markedTop,markedBottom,automatic=false){
   return pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
  });
  const {lines,count}=trace(gray,cw,end-top,silver);
+ if(automatic&&silver&&count!==null&&!hasSilverShoulderSeams(gray,cw,end-top,lines))return false;
  zoom.strokeStyle='#55caff';zoom.lineWidth=1;
  for(const y of [top,end-1]){
   zoom.beginPath();zoom.moveTo(cw*.20,y);zoom.lineTo(cw*.80,y);zoom.stroke();
