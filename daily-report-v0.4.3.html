@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.24</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}#row-choice{background:#fff;padding:12px;margin:12px 0;border:1px solid #b5c9df}#row-choice article{margin:12px 0;padding-top:8px;border-top:1px solid #ddd}#row-choice canvas{width:100%;height:auto;touch-action:auto;display:block}#row-choice p{margin:4px 0}#live-frame{position:relative;background:#161b22}#live-stage{position:absolute;inset:0 0 auto;aspect-ratio:4/3}#live-video{display:block;width:100%;height:100%;object-fit:fill}#live-guide{position:absolute;pointer-events:none;border:3px solid #ffd652;box-sizing:border-box;box-shadow:0 0 0 200vmax #0005}#live-frame{overflow:hidden}#image-tabs button[aria-pressed="true"]{outline:3px solid #172d48;outline-offset:2px}#fields input:placeholder-shown{background:#fff2cf;border:1px solid #a97517}#fields input:focus{outline:2px solid #1d5b9c}button:disabled{opacity:.55}</style><h1>日計表読み取り Ver.0.4.24</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><label class="pick" id="extra-label">保険種別表を追加撮影<input hidden type="file" accept="image/*" capture="environment" id="extra-camera"></label><label class="pick">保険種別表の画像を選択<input hidden type="file" accept="image/*" id="extra-file"></label><div><button id="guided-main" type="button">ガイド付き撮影</button><button id="guided-extra" type="button">保険種別表をガイド付き撮影</button></div>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.26</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}#row-choice{background:#fff;padding:12px;margin:12px 0;border:1px solid #b5c9df}#row-choice article{margin:12px 0;padding-top:8px;border-top:1px solid #ddd}#row-choice canvas{width:100%;height:auto;touch-action:auto;display:block}#row-choice p{margin:4px 0}#live-frame{position:relative;background:#161b22}#live-stage{position:absolute;inset:0 0 auto;aspect-ratio:4/3}#live-video{display:block;width:100%;height:100%;object-fit:fill}#live-guide{position:absolute;pointer-events:none;border:3px solid #ffd652;box-sizing:border-box;box-shadow:0 0 0 200vmax #0005}#live-frame{overflow:hidden}#image-tabs button[aria-pressed="true"]{outline:3px solid #172d48;outline-offset:2px}#fields input:placeholder-shown{background:#fff2cf;border:1px solid #a97517}#fields input:focus{outline:2px solid #1d5b9c}button:disabled{opacity:.55}</style><h1>日計表読み取り Ver.0.4.26</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">カメラ撮影<input hidden id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><label class="pick" id="extra-label">保険種別表を追加撮影<input hidden type="file" accept="image/*" capture="environment" id="extra-camera"></label><label class="pick">保険種別表の画像を選択<input hidden type="file" accept="image/*" id="extra-file"></label><div><button id="guided-main" type="button">ガイド付き撮影</button><button id="guided-extra" type="button">保険種別表をガイド付き撮影</button></div>
 <section id="live-panel" hidden><p id="guide-message"></p><div id="live-frame"><div id="live-stage"><video id="live-video" autoplay muted playsinline></video><div id="live-guide" aria-hidden="true"></div></div></div><button id="shutter" type="button" disabled>撮影</button><button id="close-camera" type="button">閉じる</button></section>
 <div id="image-tabs" hidden><button id="show-main" type="button">1枚目を見る</button><button id="show-extra" type="button">追加画像を見る</button></div><p id="preview-kind" hidden></p><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><section id="row-choice" hidden aria-label="合計行の確認"></section><button id="share">検証結果を共有</button><p>未確認の欄は原本を見て手入力できます。入力すると検算が更新されます。</p><table id="fields"></table><div id="checks"></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre><div id="numeric-samples"></div></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
 const $=id=>document.getElementById(id), cv=$('preview'), ctx=cv.getContext('2d'), src=document.createElement('canvas');let pdf=null,page=1,rect=null,start=null,busy=false,worker=null;
@@ -226,6 +226,35 @@ function subtable(g,x0,x1,minY,rowHeight,minRows,maxRows,threshold=.49,minColumn
     if(xx.length>=minColumns)return {yy,xx};
   }
   return null;
+}
+function supplementalTable(grid,marks,step,useColumnPositions=false){
+  if(marks.length<3||marks.length>6)return null;
+  if(marks.slice(1).some((y,i)=>y-marks[i]<step*.65||y-marks[i]>step*1.38))return null;
+  const support=new Uint8Array(grid.w);
+  const margin=Math.max(2,Math.round(step*.16));
+  for(const y of marks){
+    for(let x=0;x<grid.w;x++){
+      for(let j=Math.max(0,y-margin);j<=Math.min(grid.h-1,y+margin);j++){
+        if(grid.dark[j*grid.w+x]){support[x]++;break;}
+      }
+    }
+  }
+  const threshold=Math.max(2,Math.ceil(marks.length*.65));
+  const left=support.findIndex(count=>count>=threshold);
+  const right=support.findLastIndex(count=>count>=threshold);
+  const width=right-left;
+  if(left<0||width<grid.w*.42)return null;
+  if(useColumnPositions){
+    // Relative to the table edges, so the crop tolerates zoom and horizontal shifts.
+    const xx=[0,.456,.683,.844,1].map(ratio=>Math.round(left+ratio*width));
+    return {yy:marks,xx,fromPositions:true};
+  }
+  const inner=vertical(grid,left+1,right,marks[0],marks.at(-1),.22)
+    .filter(x=>x-left>width*.035&&right-x>width*.035);
+  if(inner.length<2||inner.length>3)return null;
+  const xx=[left,...inner,right];
+  if(xx.slice(1).some((x,i)=>x-xx[i]<width*.07))return null;
+  return {yy:marks,xx};
 }
 function insuranceRowsFromRight(g,xs,anchor,h,below) {
   const x0=Math.round(xs[1]+(xs[2]-xs[1])*.20);
@@ -661,86 +690,93 @@ $('run').onclick=async()=>{
         const gaps=marks.slice(1).map((y,i)=>y-marks[i]).filter(g=>g>=5&&g<grid.h*.48).sort((a,b)=>a-b);
         if(!gaps.length)continue;
         const guess=gaps[Math.floor(gaps.length/2)];
-        const table=subtable(grid,0,grid.w,0,guess,2,5,.34,4) ??
+        const table=supplementalTable(grid,marks,guess) ??
+          subtable(grid,0,grid.w,0,guess,2,5,.34,4) ??
           subtable(grid,0,grid.w,0,guess,2,5,.25,4,.32);
-        if(!table)continue;
-        const {yy,xx}=table;
-        c=rotate(source,angle,1);sx=c.width/grid.w;sy=c.height/grid.h;
-        const bottom=yy.length-2;
-        const labelEnd=Math.min(xx.at(-3),Math.round(xx[0]+(xx[1]-xx[0])*.78));
-        async function readCategory(i,accept){
-          const first=await label(xx[0],labelEnd,yy[i],yy[i+1],whitelist);
-          if(accept(first))return first;
-          await worker.setParameters({tessedit_pageseg_mode:'13'});
-          try{return await label(xx[0],labelEnd,yy[i],yy[i+1],whitelist,3);}
-          finally{await worker.setParameters({tessedit_pageseg_mode:'7'});}
-        }
-        stage=Math.max(stage,1);
-        const readPair=async i=>[
-          (await readNumber(xx.at(-3),xx.at(-2),yy[i],yy[i+1],true)).value,
-          (await readNumber(xx.at(-2),xx.at(-1),yy[i],yy[i+1],true)).value
-        ];
-        const pairs=new Map(), titles=new Map();
-        async function pairAt(i){
-          if(!pairs.has(i))pairs.set(i,await readPair(i));
-          return pairs.get(i);
-        }
-        async function titleAt(i){
-          if(!titles.has(i))titles.set(i,await readCategory(i,t=>/合計/.test(t)||keys.some(([re])=>re.test(t))));
-          return titles.get(i);
-        }
-        const matches=(pair,target)=>pair.every((n,i)=>n!==null&&Number(n)===Number(target[i]));
-        let values=null, usedUninsured=false;
-        for(let last=bottom;last>=Math.max(1,bottom-2);last--){
-          const subtotal=await pairAt(last);
-          const title=await titleAt(last);
-          if(keys.some(([re])=>re.test(title)))continue;
-          const score=subtotal.reduce((sum,n,j)=>sum+(n===expected[j]?3:n!==null?1:0),0);
-          if(score>bestScore){bestPair=subtotal;bestScore=score;}
-          if(subtotal.some(n=>n===null||Number(n)<0))continue;
-
-          const uninsuredKey=keys.at(-1);
-          const after=last<bottom&&uninsuredKey[0].test(await titleAt(last+1));
-          const uninsured=after?await pairAt(last+1):['0','0'];
-          if(uninsured.some(n=>n===null||Number(n)<0))continue;
-          if(!matches(subtotal.map((n,i)=>Number(n)+Number(uninsured[i])),expected))continue;
-          stage=Math.max(stage,2);
-
-          const found=new Map();
-          for(let i=0;i<last;i++){
-            const rowTitle=await titleAt(i);
-            const key=keys.find(([re])=>re.test(rowTitle));
-            if(key)found.set(key,found.has(key)?null:i);
+        const positioned=supplementalTable(grid,marks,guess,true);
+        const tables=[table];
+        if(positioned&&(!table||table.yy.length!==positioned.yy.length||table.xx.length!==positioned.xx.length||
+          table.xx.some((x,i)=>Math.abs(x-positioned.xx[i])>3)))tables.push(positioned);
+        for(const candidateTable of tables){
+          if(!candidateTable)continue;
+          const {yy,xx}=candidateTable;
+          c=rotate(source,angle,1);sx=c.width/grid.w;sy=c.height/grid.h;
+          const bottom=yy.length-2;
+          const labelEnd=Math.min(xx.at(-3),Math.round(xx[0]+(xx[1]-xx[0])*(candidateTable.fromPositions?.45:.78)));
+          async function readCategory(i,accept){
+            const first=await label(xx[0],labelEnd,yy[i],yy[i+1],whitelist);
+            if(accept(first))return first;
+            await worker.setParameters({tessedit_pageseg_mode:'13'});
+            try{return await label(xx[0],labelEnd,yy[i],yy[i+1],whitelist,3);}
+            finally{await worker.setParameters({tessedit_pageseg_mode:'7'});}
           }
-          if(after&&found.has(uninsuredKey))continue;
-          const order=uniqueInsuranceOrder(after?keys.slice(0,-1):keys,found,last);
-          if(!order)continue;
-          stage=Math.max(stage,3);
-          const candidate=new Map();
-          const sums=[0,0];
-          for(const [i,key] of order.entries()){
-            const pair=await pairAt(i);
-            if(pair.some(n=>n===null||Number(n)<0))break;
-            candidate.set(key,pair);
-            pair.forEach((n,j)=>sums[j]+=Number(n));
+          stage=Math.max(stage,1);
+          const readPair=async i=>[
+            (await readNumber(xx.at(-3),xx.at(-2),yy[i],yy[i+1],true)).value,
+            (await readNumber(xx.at(-2),xx.at(-1),yy[i],yy[i+1],true)).value
+          ];
+          const pairs=new Map(), titles=new Map();
+          async function pairAt(i){
+            if(!pairs.has(i))pairs.set(i,await readPair(i));
+            return pairs.get(i);
           }
-          if(candidate.size!==order.length||!matches(sums,subtotal))continue;
-          if(after)candidate.set(uninsuredKey,uninsured);
-          values=candidate;
-          usedUninsured=after;
-          break;
+          async function titleAt(i){
+            if(!titles.has(i))titles.set(i,await readCategory(i,t=>/合計/.test(t)||keys.some(([re])=>re.test(t))));
+            return titles.get(i);
+          }
+          const matches=(pair,target)=>pair.every((n,i)=>n!==null&&Number(n)===Number(target[i]));
+          let values=null, usedUninsured=false;
+          for(let last=bottom;last>=Math.max(1,bottom-2);last--){
+            const subtotal=await pairAt(last);
+            const title=await titleAt(last);
+            if(keys.some(([re])=>re.test(title)))continue;
+            const score=subtotal.reduce((sum,n,j)=>sum+(n===expected[j]?3:n!==null?1:0),0);
+            if(score>bestScore){bestPair=subtotal;bestScore=score;}
+            if(subtotal.some(n=>n===null||Number(n)<0))continue;
+
+            const uninsuredKey=keys.at(-1);
+            const after=last<bottom&&uninsuredKey[0].test(await titleAt(last+1));
+            const uninsured=after?await pairAt(last+1):['0','0'];
+            if(uninsured.some(n=>n===null||Number(n)<0))continue;
+            if(!matches(subtotal.map((n,i)=>Number(n)+Number(uninsured[i])),expected))continue;
+            stage=Math.max(stage,2);
+
+            const found=new Map();
+            for(let i=0;i<last;i++){
+              const rowTitle=await titleAt(i);
+              const key=keys.find(([re])=>re.test(rowTitle));
+              if(key)found.set(key,found.has(key)?null:i);
+            }
+            if(after&&found.has(uninsuredKey))continue;
+            const order=uniqueInsuranceOrder(after?keys.slice(0,-1):keys,found,last);
+            if(!order)continue;
+            stage=Math.max(stage,3);
+            const candidate=new Map();
+            const sums=[0,0];
+            for(const [i,key] of order.entries()){
+              const pair=await pairAt(i);
+              if(pair.some(n=>n===null||Number(n)<0))break;
+              candidate.set(key,pair);
+              pair.forEach((n,j)=>sums[j]+=Number(n));
+            }
+            if(candidate.size!==order.length||!matches(sums,subtotal))continue;
+            if(after)candidate.set(uninsuredKey,uninsured);
+            values=candidate;
+            usedUninsured=after;
+            break;
+          }
+          if(!values)continue;
+          if(expected.some((n,i)=>n!==numeric($(['points','burden'][i]).value))){
+            progress('処理中に1枚目の合計が変更されました。再試行してください。');return;
+          }
+          for(const key of keys){
+            const [points,burden]=values.get(key)??['0','0'];
+            $(key[1]).value=points;$(key[2]).value=burden;
+          }
+          $('raw').textContent+='\n追加画像の保険種別表：印字合計と内訳が1枚目の点数・負担額に一致'+(usedUninsured?'（保険種別表の合計に保険なしを加算）':'')+(candidateTable.fromPositions?'（列の相対位置から読み取り）':'')+'\n';
+          progress('追加画像から保険種別の内訳を反映しました。');
+          return;
         }
-        if(!values)continue;
-        if(expected.some((n,i)=>n!==numeric($(['points','burden'][i]).value))){
-          progress('処理中に1枚目の合計が変更されました。再試行してください。');return;
-        }
-        for(const key of keys){
-          const [points,burden]=values.get(key)??['0','0'];
-          $(key[1]).value=points;$(key[2]).value=burden;
-        }
-        $('raw').textContent+='\n追加画像の保険種別表：印字合計と内訳が1枚目の点数・負担額に一致'+(usedUninsured?'（保険種別表の合計に保険なしを加算）':'')+'\n';
-        progress('追加画像から保険種別の内訳を反映しました。');
-        return;
       }
       const reason=['表の外枠・列を検出できません','保険種別表の合計（保険なしがあれば加算）を1枚目と照合できません','区分の見出しを特定できません','内訳の点数・負担額を合計と照合できません'][stage];
       $('raw').textContent+='\n追加画像：'+reason+'\n';
@@ -926,5 +962,5 @@ $('run').onclick=async()=>{
     check();
   }
 };
-$('share').onclick=async()=>{let t='日計表 Ver.0.4.24\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
+$('share').onclick=async()=>{let t='日計表 Ver.0.4.26\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
 </script></html>
