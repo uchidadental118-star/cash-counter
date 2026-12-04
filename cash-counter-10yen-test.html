@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
 body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v13</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><script>
+</style></head><body><h1>硬貨の境界線テスト v15</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -211,13 +211,77 @@ function trace(gray,w,h,silver=false){
  const endpoints=lines.length && lines[0].y<=pitch*1.45 && h-lines[lines.length-1].y<=pitch*1.45;
  return {lines,count:regular && endpoints && count>=8 && count<=65 ? count : null};
 }
+function silverShoulderTop(pixels,w,bottom){
+ // 銀貨は中央の目盛りより幅広い。目盛りを避け、両肩の明るさが持続する位置を探す。
+ const bands=[[.08,.23],[.77,.92]];
+ const sums=bands.map(([left,right])=>{
+  const a=Math.floor(w*left),b=Math.ceil(w*right),prefix=[0];
+  for(let y=0;y<bottom;y++){
+   let sum=0;
+   for(let x=a;x<b;x++){
+    const p=(y*w+x)*4;
+    sum+=.299*pixels[p]+.587*pixels[p+1]+.114*pixels[p+2];
+   }
+   prefix.push(prefix[y]+sum/(b-a));
+  }
+  return prefix;
+ });
+ const span=Math.max(5,Math.round(w*.052));
+ const mean=(p,a,b)=>(p[b]-p[a])/(b-a);
+ let best=null;
+ for(let y=span;y+4*span<bottom-35;y++){
+  const scores=sums.map(p=>{
+   const before=mean(p,Math.max(0,y-4*span),y);
+   const after=mean(p,y,y+4*span);
+   const near=mean(p,y,y+span)-mean(p,y-span,y);
+   return Math.min(after-before,near*1.2);
+  });
+  const score=Math.min(...scores);
+  if(score>=12 && (!best||score>best.score))best={y,score};
+ }
+ // 左右の肩は中央の頂点より少し下に現れる。
+ return best?Math.max(0,best.y-Math.round(w*.023)):null;
+}
+function stableSilverTop(pixels,w,bottom,candidates){
+ const margin=Math.max(2,Math.round(w*.018));
+ const possibilities=[...new Set(candidates.filter(top=>top!==null&&top<bottom-55))];
+ if(possibilities.length>1&&Math.max(...possibilities)-Math.min(...possibilities)>Math.max(5,w*.07))return null;
+ const counts=new Map();
+ const countAt=top=>{
+  if(!counts.has(top)){
+   const gray=Float32Array.from({length:w*(bottom-top)},(_,i)=>{
+    const p=(top*w+i)*4;
+    return pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
+   });
+   counts.set(top,trace(gray,w,bottom-top,true).count);
+  }
+  return counts.get(top);
+ };
+ for(const candidate of possibilities){
+  for(const top of [candidate,Math.max(0,candidate-margin),candidate+margin]){
+   if(top>=bottom-55)continue;
+   const count=countAt(top);
+   if(count!==null&&countAt(Math.max(0,top-margin))===count&&countAt(top+margin)===count)return top;
+  }
+ }
+ return null;
+}
 const input=document.querySelector('#photo'),view=document.querySelector('#view');
 const crop=document.querySelector('#crop'),status=document.querySelector('#status');
 const ctx=view.getContext('2d',{willReadFrequently:true}),zoom=crop.getContext('2d');
-const coin=document.querySelector('#coin');
+const coin=document.querySelector('#coin'),adjust=document.querySelector('#adjust');
+document.querySelector('#raise').onclick=()=>adjustTop(-1);
+document.querySelector('#lower').onclick=()=>adjustTop(1);
+function adjustTop(direction){
+ if(!selection?.silver||selection.bottom===null)return;
+ delete selection.manualTop;
+ const step=Math.max(1,Math.round(selection.ch*.004));
+ const current=selection.shownTop??Math.round(selection.ch*.08);
+ analyzeSelection(Math.max(0,Math.min(selection.bottom-56,current+direction*step)),selection.bottom);
+}
 let photo=null,anchor=null,selection=null;
 coin.onchange=()=>{
- selection=null;crop.hidden=true;
+ selection=null;crop.hidden=true;adjust.hidden=true;
  if(photo){ctx.drawImage(photo,0,0);status.textContent='選んだ金種の硬貨列を囲んでください。';}
 };
 function point(e){
@@ -235,7 +299,7 @@ input.onchange=async()=>{
  const file=input.files[0];
  if(!file)return;
  const url=URL.createObjectURL(file);
- input.disabled=true;photo=null;anchor=null;selection=null;view.hidden=true;crop.hidden=true;
+ input.disabled=true;photo=null;anchor=null;selection=null;adjust.hidden=true;view.hidden=true;crop.hidden=true;
  try{
   const img=new Image();img.src=url;await img.decode();
   view.width=img.naturalWidth;view.height=img.naturalHeight;
@@ -253,7 +317,7 @@ view.onpointercancel=()=>{anchor=null;if(photo)ctx.drawImage(photo,0,0);};
 view.onpointerup=e=>{
  if(!anchor)return;
  const [x,y,w,h]=rect(anchor,point(e));anchor=null;
- selection=null;crop.hidden=true;
+ selection=null;crop.hidden=true;adjust.hidden=true;
  if(w<20||h<90){status.textContent='区画を広く囲み直してください。';return;}
  ctx.drawImage(photo,0,0);
  // 大きな選択範囲でも解析時間を抑える。縮小時も縦横比を維持する。
@@ -265,21 +329,26 @@ view.onpointerup=e=>{
  const silver=coin.value==='100';
  const bottom=silver?(silverBounds(pixels,cw,ch)?.[1]??null):null;
  selection={box:[x,y,w,h],pixels,cw,ch,silver,bottom};
+ adjust.hidden=!silver||bottom===null;
  if(silver){
   if(bottom!==null){
    const arc=curvedSilverTop(pixels,cw,bottom);
    const reeds=reedTransitionTop(pixels,cw,bottom);
-   const agree=arc===null||reeds===null||Math.abs(arc-reeds)<=Math.max(4,cw*.055);
-   if(agree){
-    for(const top of new Set([arc,reeds])){
-     if(top!==null&&top<bottom-55&&analyzeSelection(top,bottom,true))return;
-    }
-   }
+   const shoulders=silverShoulderTop(pixels,cw,bottom);
+   const estimates=shoulders===null?[arc,reeds]:[shoulders,arc,reeds].filter(top=>top!==null&&Math.abs(top-shoulders)<=cw*.06);
+   const stable=stableSilverTop(pixels,cw,bottom,estimates);
+   if(stable!==null&&analyzeSelection(stable,bottom,true))return;
+   selection.shownTop=stable??arc??reeds??Math.round(ch*.08);
    zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
    zoom.strokeStyle='#55caff';zoom.lineWidth=1;
    zoom.beginPath();zoom.moveTo(cw*.20,bottom-1);zoom.lineTo(cw*.80,bottom-1);zoom.stroke();
   }
-  status.textContent='拡大画像で、一番上の硬貨の上端をタップしてください。';
+  if(bottom!==null){
+   selection.shownTop=Math.max(0,Math.min(bottom-56,selection.shownTop));
+   zoom.strokeStyle='#55caff';zoom.beginPath();
+   zoom.moveTo(0,selection.shownTop);zoom.lineTo(cw,selection.shownTop);zoom.stroke();
+  }
+  status.textContent=bottom===null?'拡大画像で、一番上の硬貨の上端を指定してください。':'上端は自動確定できませんでした。水色の線をボタンで調整できます。';
   crop.hidden=false;
   paint(selection.box);
  }else{
@@ -318,6 +387,7 @@ function analyzeSelection(markedTop,markedBottom,automatic=false){
   return false;
  }
  const [top,end]=bounds;
+ if(silver)selection.shownTop=top;
  const [x,y,w,h]=box;
  zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
  const gray=Float32Array.from({length:cw*(end-top)},(_,i)=>{
