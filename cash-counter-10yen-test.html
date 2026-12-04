@@ -1,32 +1,10 @@
-<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>10円硬貨の区画認識</title><style>
-body{margin:0 auto;padding:16px;max-width:950px;font:17px system-ui;color:#19232e;background:#f4f7fa}h1{font-size:1.4rem}canvas{max-width:100%;height:auto;background:#20252b;border-radius:6px}#view{width:100%;touch-action:none}#crop{width:min(100%,310px)}#status{font-weight:bold}section{display:grid;gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}@media(max-width:520px){section{grid-template-columns:1fr}}
-</style></head><body><h1>硬貨の境界線テスト v19</h1><p>上下に少し余白を入れ、選んだ金種の硬貨列を1つ囲んでください。</p><label>金種 <select id="coin"><option value="10">10円</option><option value="100">100円</option></select></label> <label>撮影画像 <input id="photo" type="file" accept="image/*"></label><p id="status" role="status">写真を選んでください。</p><section><canvas id="view" hidden aria-label="撮影画像"></canvas><canvas id="crop" hidden aria-label="選んだ区画の拡大"></canvas></section><p id="adjust" hidden><button type="button" id="raise">上端を上へ</button> <button type="button" id="lower">上端を下へ</button></p><script>
-function copperBounds(pixels,w,h){
- const left=Math.floor(w*.28),right=Math.ceil(w*.72);
- const rows=Array.from({length:h},(_,y)=>{
-  let found=0;
-  for(let x=left;x<right;x++){
-   const k=(y*w+x)*4;
-   const r=pixels[k],g=pixels[k+1],b=pixels[k+2];
-   if(r>=55 && r-g>=8 && g-b>=9 && r-b>=25)found++;
-  }
-  return found/(right-left)>=.46;
- });
- const bridge=Math.max(2,Math.round(h*.024));
- let first=-1,last=-1,best=null;
- for(let y=0;y<h;y++){
-  if(!rows[y])continue;
-  if(first<0||y-last>bridge){
-   if(first>=0 && (!best||last-first>best[1]-best[0]))best=[first,last];
-   first=y;
-  }
-  last=y;
- }
- if(first>=0 && (!best||last-first>best[1]-best[0]))best=[first,last];
- return best&&best[1]-best[0]>=Math.max(60,h*.32)?[best[0],best[1]+1]:null;
-}
-
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v20</title>
+<style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;max-height:60vh;object-fit:contain;background:#192333}.preview video{max-height:none}.guide{position:absolute;top:20%;left:36%;width:28%;height:72%;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}</style>
+<main><h1>レジカウンター v20 試験版</h1><section><h2>100円硬貨・1列</h2><p>一番上の硬貨を黄色の上線に合わせ、列の底まで枠に入れて静止してください。</p>
+<button id="start">カメラを起動</button><button id="stop" disabled>停止</button>
+<div class="preview" id="preview" hidden><video id="video" playsinline muted autoplay></video><div class="guide"></div></div>
+<p id="status" role="status">カメラ停止中</p><button id="commit" disabled>この枚数で確定</button><button id="empty">空（0枚）</button><p>確定枚数 <output id="confirmed">未確定</output></p></section>
+<section><h2>紙幣の枚数</h2><div id="notes"></div><details><summary>5円・1円を入力（通常は0枚）</summary><div id="small"></div></details><p>試験分の合計 <output id="total">—</output></p><small>100円1列・紙幣・5円・1円の入力分</small></section></main><script>
 function silverBounds(pixels,w,h){
  const luminance=(x,y)=>{
   const p=(y*w+x)*4;
@@ -59,82 +37,6 @@ function silverBounds(pixels,w,h){
  }
  if(start>=0&&(!best||last-start>best[1]-best[0]))best=[start,last];
  return best&&best[1]-best[0]>=Math.max(55,h*.44)?[best[0],best[1]+1]:null;
-}
-
-function curvedSilverTop(pixels,w,bottom){
- const xs=[.18,.22,.26,.30,.34,.66,.70,.74,.78,.82].map(x=>Math.round(x*w));
- const depth=Math.max(4,Math.min(10,Math.round(w*.05)));
- const profiles=xs.map(x=>{
-  const sums=[0];
-  for(let y=0;y<bottom;y++){const i=(y*w+x)*4;sums.push(sums[y]+.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2]);}
-  return sums;
- });
- const edges=profiles.map(sums=>Array.from({length:bottom},(_,y)=>
-  y<depth||y+depth>bottom?0:(sums[y+depth]-2*sums[y]+sums[y-depth])/depth));
- let best=null;
- for(let y=depth;y<bottom-Math.max(55,Math.round(w*.33));y++){
-  for(let bend=3;bend<=Math.min(18,Math.ceil(w*.09));bend++){
-   const evidence=edges.map((rows,i)=>{
-    const t=(xs[i]/w-.5)/.32;
-    return rows[y+Math.round(bend*t*t)];
-   });
-   if(evidence.slice(0,5).filter(v=>v>=24).length<4||evidence.slice(5).filter(v=>v>=24).length<4)continue;
-   // へこみの影よりも上まで調べ、硬貨の側面が残る候補を除外する。
-   const background=profiles.map((sums,i)=>{
-    const t=(xs[i]/w-.5)/.32;
-    const at=y+Math.round(bend*t*t);
-    if(at<2*depth)return false;
-    const below=(sums[at+2*depth]-sums[at+depth])/depth;
-    const near=(sums[at-depth]-sums[at-2*depth])/depth;
-    const farEnd=at-2*depth,farStart=Math.max(0,at-7*depth);
-    const far=(sums[farEnd]-sums[farStart])/(farEnd-farStart||1);
-    return below>=75&&Math.max(near,far)<=below*.69;
-   });
-   if(background.slice(0,5).filter(Boolean).length<3||background.slice(5).filter(Boolean).length<3)continue;
-   const score=evidence.reduce((sum,v)=>sum+Math.max(0,Math.min(80,v)),0);
-   if(!best||score>best.score)best={y,score};
-  }
- }
- return best?.y??null;
-}
-
-function reedTransitionTop(pixels,w,bottom){
- const bands=[[.19,.35],[.40,.60],[.65,.81]].map(([a,b])=>[Math.ceil(w*a),Math.floor(w*b)]);
- const brightness=(x,y)=>{
-  const i=(y*w+x)*4;
-  return .299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2];
- };
- const texture=Array.from({length:bottom},(_,y)=>bands.map(([left,right])=>{
-  let alternations=0,previous=0,sharp=0;
-  for(let x=left;x<right;x++){
-   const delta=2*brightness(x,y)-brightness(x-2,y)-brightness(x+2,y);
-   if(Math.abs(delta)>=8){
-    if(previous!==0&&Math.sign(delta)!==previous)alternations++;
-    previous=Math.sign(delta);
-    sharp++;
-   }
-  }
-  return sharp>=.30*(right-left)&&alternations>=.19*(right-left);
- }));
- const window=Math.max(5,Math.round(w*.047));
- const votes=(from,to,band)=>{
-  let sum=0;
-  for(let y=Math.max(0,from);y<to;y++)if(texture[y][band])sum++;
-  return sum;
- };
- for(let y=window;y<bottom-Math.max(55,6*window);y++){
-  let began=0;
-  for(let band=0;band<3;band++){
-   if(votes(y-window,y,band)>window*.24||votes(y-5*window,y-window,band)>window*.65)continue;
-   if(votes(y,y+window,band)>=window*.65&&votes(y+window,y+5*window,band)>=window*2.4)began++;
-  }
-  if(began>=2){
-   for(let row=y;row<y+window;row++){
-    if(texture[row].filter(Boolean).length>=2)return row;
-   }
-  }
- }
- return null;
 }
 
 function trace(gray,w,h,silver=false){
@@ -242,246 +144,94 @@ function silverShoulderTop(pixels,w,bottom){
  // 左右の肩は中央の頂点より少し下に現れる。
  return best?Math.max(0,best.y-Math.round(w*.023)):null;
 }
-function stableSilverTop(pixels,w,bottom,candidates){
- const margin=Math.max(2,Math.round(w*.018));
- const possibilities=[...new Set(candidates.filter(top=>top!==null&&top<bottom-55))];
- if(possibilities.length>1&&Math.max(...possibilities)-Math.min(...possibilities)>Math.max(5,w*.07))return null;
- const counts=new Map();
- const countAt=top=>{
-  if(!counts.has(top)){
-   const gray=Float32Array.from({length:w*(bottom-top)},(_,i)=>{
-    const p=(top*w+i)*4;
-    return pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
-   });
-   counts.set(top,trace(gray,w,bottom-top,true).count);
-  }
-  return counts.get(top);
- };
- for(const candidate of possibilities){
-  for(const top of [candidate,Math.max(0,candidate-margin),candidate+margin]){
-   if(top>=bottom-55)continue;
-   const count=countAt(top);
-   if(count!==null&&countAt(Math.max(0,top-margin))===count&&countAt(top+margin)===count)return top;
-  }
+
+const by=id=>document.getElementById(id);
+const video=by('video'), status=by('status'), commit=by('commit');
+const buffer=document.createElement('canvas'), context=buffer.getContext('2d',{willReadFrequently:true});
+let stream=null, timer=null, previous=null, streak=0, candidate=null, confirmed=null, generation=0, lastFrame=-1;
+const fields=[];
+for(const [group,values] of [['notes',[10000,5000,2000,1000]],['small',[5,1]]]){
+ for(const value of values){
+  const label=document.createElement('label');
+  label.append(value.toLocaleString('ja-JP')+'円');
+  const input=document.createElement('input');
+  Object.assign(input,{type:'number',inputMode:'numeric',min:'0',step:'1',max:'9999',value:'0'});
+  label.append(input);by(group).append(label);fields.push([value,input]);
+  input.addEventListener('input',update);
  }
- return null;
 }
-function hasSilverShoulderSeams(gray,w,h,lines){
- for(const line of lines.slice(0,2)){
-  for(const side of [[.13,.30],[.70,.87]]){
-   let support=0;
-   for(let i=0;i<9;i++){
-    const x=Math.round(w*(side[0]+(side[1]-side[0])*i/8));
-    const t=(x-w*.15)/(w*.70);
-    const y=Math.round(line.y+line.bend*(2*t-1)**2+line.tilt*(t-.5));
-    let contrast=0;
-    for(let dy=-2;dy<=2;dy++){
-     const at=y+dy;
-     if(at<2||at+2>=h)continue;
-     contrast=Math.max(contrast,(gray[(at-2)*w+x]+gray[(at+2)*w+x])/2-gray[at*w+x]);
-    }
-    if(contrast>=3)support++;
-   }
-   if(support<4)return false;
-  }
+function update(){
+ const valid=fields.every(([,input])=>input.validity.valid);
+ const sum=fields.reduce((amount,[value,input])=>amount+value*(input.valueAsNumber||0),100*(confirmed??0));
+ by('confirmed').textContent=confirmed===null?'未確定':confirmed+'枚';
+ by('total').textContent=valid?sum.toLocaleString('ja-JP')+'円':'枚数を0〜9999の整数で入力';
+}
+function guidedCount(pixels,w,h,guide,tolerance){
+ const start=Math.max(0,guide-tolerance);
+ const bounds=silverBounds(pixels.subarray(start*w*4),w,h-start);
+ if(!bounds)return null;
+ const bottom=start+bounds[1];
+ if(bottom>=h-2)return null;
+ const edge=silverShoulderTop(pixels,w,bottom);
+ const step=Math.max(1,Math.round(tolerance/3));
+ const tops=[guide,guide-step,guide+step];
+ if(edge!==null&&Math.abs(edge-guide)<=tolerance)tops.unshift(edge);
+ const counts=[];
+ for(const top of new Set(tops)){
+  if(top<start||bottom-top<55)continue;
+  const gray=Float32Array.from({length:w*(bottom-top)},(_,i)=>{
+   const p=(top*w+i)*4;
+   return .299*pixels[p]+.587*pixels[p+1]+.114*pixels[p+2];
+  });
+  const found=trace(gray,w,bottom-top,true).count;
+  if(found!==null)counts.push(found);
  }
- return lines.length>=2;
+ return counts.length>=2&&counts.every(n=>n===counts[0])?counts[0]:null;
 }
-function hasSilverSeamsAbove(pixels,w,top,lines){
- if(lines.length<4||top<8)return false;
- const gaps=lines.slice(1,7).map((line,i)=>line.y-lines[i].y).sort((a,b)=>a-b);
- const pitch=gaps[Math.floor(gaps.length/2)];
- const first=lines[0];
- const predicted=top+first.y-pitch;
- const radius=Math.max(2,Math.round(pitch*.21));
- const height=Math.min(top+pitch,Math.floor(pixels.length/(w*4)));
- const gray=Float32Array.from({length:w*height},(_,i)=>pixels[i*4]*.299+pixels[i*4+1]*.587+pixels[i*4+2]*.114);
- // 列の途中で区切った場合、上端の直前にも同じ間隔で境界が並ぶ。
- for(let shift=-radius;shift<=radius;shift++){
-  const y=predicted+shift;
-  if(y>top+radius||y-pitch<2||y>=height-2)continue;
-  if(hasSilverShoulderSeams(gray,w,height,[{...first,y:y-pitch},{...first,y}]))return true;
- }
- return false;
+function observe(n){
+ streak=n===null?0:n===previous?streak+1:1;
+ previous=n;
+ return streak>=3?n:null;
 }
-const input=document.querySelector('#photo'),view=document.querySelector('#view');
-const crop=document.querySelector('#crop'),status=document.querySelector('#status');
-const ctx=view.getContext('2d',{willReadFrequently:true}),zoom=crop.getContext('2d');
-const coin=document.querySelector('#coin'),adjust=document.querySelector('#adjust');
-document.querySelector('#raise').onclick=()=>adjustTop(-1);
-document.querySelector('#lower').onclick=()=>adjustTop(1);
-function adjustTop(direction){
- if(!selection?.silver||selection.bottom===null)return;
- delete selection.manualTop;
- const step=Math.max(1,Math.round(selection.ch*.004));
- const current=selection.shownTop??Math.round(selection.ch*.08);
- analyzeSelection(Math.max(0,Math.min(selection.bottom-56,current+direction*step)),selection.bottom);
+function sample(){
+ if(video.readyState<2||video.currentTime===lastFrame)return;
+ lastFrame=video.currentTime;
+ const fw=video.videoWidth,fh=video.videoHeight;
+ const x=Math.round(fw*.36),y=Math.round(fh*.16),w=Math.round(fw*.28),h=Math.round(fh*.76);
+ const scale=Math.min(1,260/w,850/h);
+ const bw=Math.round(w*scale),bh=Math.round(h*scale);
+ if(bw<35||bh<90)return;
+ if(buffer.width!==bw||buffer.height!==bh){buffer.width=bw;buffer.height=bh;}
+ context.drawImage(video,x,y,w,h,0,0,bw,bh);
+ const guide=Math.round(fh*.04*scale);
+ const n=guidedCount(context.getImageData(0,0,bw,bh).data,bw,bh,guide,Math.max(3,Math.round(bw*.035)));
+ candidate=observe(n);
+ commit.disabled=candidate===null;
+ status.textContent=candidate===null?'判定中：上線と硬貨の上端を合わせて静止してください。':candidate+'枚（候補）';
 }
-let photo=null,anchor=null,selection=null;
-coin.onchange=()=>{
- selection=null;crop.hidden=true;adjust.hidden=true;
- if(photo){ctx.drawImage(photo,0,0);status.textContent='選んだ金種の硬貨列を囲んでください。';}
-};
-function point(e){
- const b=view.getBoundingClientRect();
- return [Math.max(0,Math.min(view.width,Math.round((e.clientX-b.left)*view.width/b.width))),
- Math.max(0,Math.min(view.height,Math.round((e.clientY-b.top)*view.height/b.height)))];
+function stop(){
+ generation++;clearInterval(timer);timer=null;
+ if(stream)stream.getTracks().forEach(track=>track.stop());
+ stream=null;video.srcObject=null;by('preview').hidden=true;
+ previous=candidate=null;streak=0;lastFrame=-1;commit.disabled=true;
+ by('start').disabled=false;by('stop').disabled=true;status.textContent='カメラ停止中';
 }
-function rect(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])];}
-function paint(box){
- ctx.drawImage(photo,0,0);
- ctx.strokeStyle='#fbc02d';ctx.lineWidth=3;
- ctx.strokeRect(...box);
-}
-input.onchange=async()=>{
- const file=input.files[0];
- if(!file)return;
- const url=URL.createObjectURL(file);
- input.disabled=true;photo=null;anchor=null;selection=null;adjust.hidden=true;view.hidden=true;crop.hidden=true;
+by('start').onclick=async()=>{
+ const current=++generation;by('start').disabled=true;by('stop').disabled=false;
  try{
-  const img=new Image();img.src=url;await img.decode();
-  view.width=img.naturalWidth;view.height=img.naturalHeight;
-  photo=img;ctx.drawImage(img,0,0);view.hidden=false;
-  status.textContent='選んだ金種の硬貨列を囲んでください。';
- }catch{status.textContent='画像を開けませんでした。';}
- finally{URL.revokeObjectURL(url);input.disabled=false;}
-};
-view.onpointerdown=e=>{
- if(!photo||anchor)return;
- anchor=point(e);view.setPointerCapture(e.pointerId);
-};
-view.onpointermove=e=>{if(anchor)paint(rect(anchor,point(e)));};
-view.onpointercancel=()=>{anchor=null;if(photo)ctx.drawImage(photo,0,0);};
-view.onpointerup=e=>{
- if(!anchor)return;
- const [x,y,w,h]=rect(anchor,point(e));anchor=null;
- selection=null;crop.hidden=true;adjust.hidden=true;
- if(w<20||h<90){status.textContent='区画を広く囲み直してください。';return;}
- ctx.drawImage(photo,0,0);
- // 大きな選択範囲でも解析時間を抑える。縮小時も縦横比を維持する。
- const scale=Math.min(1,1100/h,320/w);
- crop.width=Math.round(w*scale);crop.height=Math.round(h*scale);
- const cw=crop.width,ch=crop.height;
- zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
- const pixels=zoom.getImageData(0,0,cw,ch).data;
- const silver=coin.value==='100';
- const bottom=silver?(silverBounds(pixels,cw,ch)?.[1]??null):null;
- selection={box:[x,y,w,h],pixels,cw,ch,silver,bottom};
- adjust.hidden=!silver||bottom===null;
- if(silver){
-  if(bottom!==null){
-   const arc=curvedSilverTop(pixels,cw,bottom);
-   const reeds=reedTransitionTop(pixels,cw,bottom);
-   const shoulders=silverShoulderTop(pixels,cw,bottom);
-   const estimates=shoulders===null?[arc,reeds]:[shoulders,arc,reeds].filter(top=>top!==null&&Math.abs(top-shoulders)<=cw*.06);
-   const stable=stableSilverTop(pixels,cw,bottom,estimates);
-   if(stable!==null&&analyzeSelection(stable,bottom,true))return;
-   // 狭い枠で側面が欠けた場合だけ、元画像から左右を少し広く取り直す。
-   const padding=Math.max(2,Math.round(w*.11));
-   const widerX=Math.max(0,x-padding),widerRight=Math.min(view.width,x+w+padding);
-   if(x-widerX>=padding && widerRight-x-w>=padding){
-    const widerWidth=widerRight-widerX;
-    const widerCanvas=document.createElement('canvas');
-    widerCanvas.width=Math.min(320,widerWidth);
-    widerCanvas.height=ch;
-    const context=widerCanvas.getContext('2d');
-    context.drawImage(photo,widerX,y,widerWidth,h,0,0,widerCanvas.width,ch);
-    const expanded=context.getImageData(0,0,widerCanvas.width,ch).data;
-    const widerBottom=silverBounds(expanded,widerCanvas.width,ch)?.[1]??null;
-    if(widerBottom!==null&&Math.abs(widerBottom-bottom)<=Math.max(3,ch*.015)){
-     const edge=silverShoulderTop(expanded,widerCanvas.width,widerBottom);
-     const widerTop=stableSilverTop(expanded,widerCanvas.width,widerBottom,[edge]);
-     if(widerTop!==null&&analyzeSelection(widerTop,bottom,true))return;
-    }
-   }
-   selection.shownTop=stable??arc??reeds??Math.round(ch*.08);
-   zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
-   zoom.strokeStyle='#55caff';zoom.lineWidth=1;
-   zoom.beginPath();zoom.moveTo(cw*.20,bottom-1);zoom.lineTo(cw*.80,bottom-1);zoom.stroke();
-  }
-  if(bottom!==null){
-   selection.shownTop=Math.max(0,Math.min(bottom-56,selection.shownTop));
-   zoom.strokeStyle='#55caff';zoom.beginPath();
-   zoom.moveTo(0,selection.shownTop);zoom.lineTo(cw,selection.shownTop);zoom.stroke();
-  }
-  status.textContent=bottom===null?'拡大画像で、一番上の硬貨の上端を指定してください。':'上端は自動確定できませんでした。水色の線をボタンで調整できます。';
-  crop.hidden=false;
-  paint(selection.box);
- }else{
-  analyzeSelection(0,null);
+  const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
+  if(current!==generation){opened.getTracks().forEach(track=>track.stop());return;}
+  stream=opened;video.srcObject=stream;by('preview').hidden=false;await video.play();
+  if(current!==generation)return;
+  status.textContent='判定中';timer=setInterval(sample,330);
+ }catch{
+  if(current!==generation)return;
+  stop();status.textContent='カメラを起動できません。HTTPSのページとカメラの許可を確認してください。';
  }
 };
-crop.onclick=e=>{
- if(!selection?.silver)return;
- const rectangle=crop.getBoundingClientRect();
- const row=Math.max(0,Math.min(selection.ch-1,Math.round((e.clientY-rectangle.top)*selection.ch/rectangle.height)));
- if(selection.manualTop!==undefined){
-  if(row-selection.manualTop<55){
-   status.textContent='一番下の硬貨の下端をタップしてください。';
-   return;
-  }
-  const top=selection.manualTop;
-  delete selection.manualTop;
-  analyzeSelection(top,row+1);
-  return;
- }
- // 手動で指定した上端より下だけを使い、上の目盛りや余白を下端検出に含めない。
- const {pixels,cw,ch}=selection;
- const local=ch-row>=55?silverBounds(pixels.subarray(row*cw*4),cw,ch-row):null;
- if(local){
-  const bottom=row+local[1];
-  if(bottom-row>=55&&analyzeSelection(row,bottom)){
-   selection.bottom=bottom;
-   adjust.hidden=false;
-   return;
-  }
- }
- if(selection.bottom!==null&&row<selection.bottom-55&&analyzeSelection(row,selection.bottom))return;
- selection.manualTop=row;
- const [x,y,w,h]=selection.box;
- zoom.drawImage(photo,x,y,w,h,0,0,selection.cw,selection.ch);
- zoom.strokeStyle='#55caff';zoom.lineWidth=1;
- zoom.beginPath();zoom.moveTo(0,row);zoom.lineTo(selection.cw,row);zoom.stroke();
- status.textContent='上端を指定しました。一番下の硬貨の下端をタップしてください。';
-};
-function analyzeSelection(markedTop,markedBottom,automatic=false){
- const {box,pixels,cw,ch,silver}=selection;
- const bounds=silver?[markedTop,markedBottom]:copperBounds(pixels,cw,ch);
- if(!bounds){
-  crop.hidden=false;
-  paint(box);
-  status.textContent='未判定。硬貨列の上下端を確認してください。';
-  return false;
- }
- const [top,end]=bounds;
- if(silver)selection.shownTop=top;
- const [x,y,w,h]=box;
- zoom.drawImage(photo,x,y,w,h,0,0,cw,ch);
- const gray=Float32Array.from({length:cw*(end-top)},(_,i)=>{
-  const p=(top*cw+i)*4;
-  return pixels[p]*.299+pixels[p+1]*.587+pixels[p+2]*.114;
- });
- const {lines,count}=trace(gray,cw,end-top,silver);
- if(automatic&&silver&&count!==null&&(!hasSilverShoulderSeams(gray,cw,end-top,lines)||hasSilverSeamsAbove(pixels,cw,top,lines)))return false;
- zoom.strokeStyle='#55caff';zoom.lineWidth=1;
- for(const y of [top,end-1]){
-  zoom.beginPath();zoom.moveTo(cw*.20,y);zoom.lineTo(cw*.80,y);zoom.stroke();
- }
- zoom.strokeStyle='#45ff85';zoom.lineWidth=1;
- for(const line of lines){
-  zoom.strokeStyle=line.weak?'#ffcc33':'#45ff85';
-  zoom.beginPath();
-  for(let i=0;i<=20;i++){
-   const k=i/20,dx=cw*(.15+k*.70);
-   const dy=top+line.y+line.bend*(2*k-1)**2+line.tilt*(k-.5);
-   if(i===0)zoom.moveTo(dx,dy);else zoom.lineTo(dx,dy);
-  }
-  zoom.stroke();
- }
- status.textContent=(count===null?'未判定':count+'枚（候補）')+' ／ 検出した内部境界 '+lines.length+'本'+(lines.some(line=>line.weak)?'（黄色は弱い境界）':'');
- if(automatic && count!==null)status.textContent+=' ／ 上端自動。水色線がずれていたら上端をタップしてください。';
- crop.hidden=false;
- paint(box);
- return count!==null;
-}
-</script></body></html>
+by('stop').onclick=stop;
+window.addEventListener('pagehide',stop);
+commit.onclick=()=>{if(candidate!==null){confirmed=candidate;stop();update();}};
+by('empty').onclick=()=>{confirmed=0;stop();update();};
+update();
+</script></html>
