@@ -1,8 +1,8 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v23</title>
-<style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;height:auto;background:#192333}.guide{position:absolute;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}</style>
-<main><h1>レジカウンター v23 試験版</h1><section><h2>硬貨の読み取り（各1列）</h2><label>金種 <select id="denomination"><option value="100">100円</option><option value="50">50円</option></select></label><p>映像で、選んだ金種の硬貨列の一番上の硬貨の中央をタップしてください。黄色い枠に列の底まで入れて静止してください。</p>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v24</title>
+<style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;height:auto;background:#192333}.guide{position:absolute;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}.center-line{position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed #fff;opacity:.8;pointer-events:none;filter:drop-shadow(0 0 2px #172332)}.center-line[hidden]{display:none} .preview:has(.guide:not([hidden])) .center-line{opacity:.33}</style>
+<main><h1>レジカウンター v24 試験版</h1><section><h2>硬貨の読み取り（各1列）</h2><label>金種 <select id="denomination"><option value="100">100円</option><option value="50">50円</option></select></label><p>iPadを縦に持ち、数えたい列の中央を白い線に合わせます。一番上の硬貨の上縁をタップし、列の底まで枠に入れてください。</p>
 <button id="start">カメラを起動</button><button id="stop" disabled>停止</button>
-<div class="preview" id="preview" hidden><video id="video" playsinline muted autoplay></video><div class="guide" id="guide" hidden></div></div>
+<div class="preview" id="preview" hidden><video id="video" playsinline muted autoplay></video><div class="center-line" aria-hidden="true"></div><div class="guide" id="guide" hidden></div></div>
 <p id="status" role="status">カメラ停止中</p><button id="commit" disabled>この枚数で確定</button><button id="empty">空（0枚）</button><p>確定枚数 <output id="confirmed">未確定</output></p></section>
 <section><h2>紙幣の枚数</h2><div id="notes"></div><details><summary>5円・1円を入力（通常は0枚）</summary><div id="small"></div></details><p>試験分の合計 <output id="total">—</output></p><small>100円・50円各1列、紙幣・5円・1円の入力分</small></section></main><script>
 function silverBounds(pixels,w,h){
@@ -160,7 +160,10 @@ function clearGuide(){
 }
 function selectGuide(x,y){
  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>=guideBottom-.025)return false;
- guidePosition={left:Math.max(0,Math.min(1-guideWidth,x-guideWidth/2)),top:y};
+ if(Math.abs(x-.5)>guideWidth/2){
+  clearGuide();status.textContent='硬貨列を白い中心線に合わせてからタップしてください。';return false;
+ }
+ guidePosition={left:(1-guideWidth)/2,top:y};
  guideBox.style.left=100*guidePosition.left+'%';
  guideBox.style.top=100*y+'%';
  guideBox.style.width=100*guideWidth+'%';
@@ -265,6 +268,12 @@ function countFifty(pixels,w,h,guide){
  return 1+units.reduce((a,b)=>a+b,0);
 }
 
+function stableFifty(pixels,width,height,top){
+ const step=Math.max(2,Math.round(width*.012));
+ const counts=[top-step,top,top+step].filter(y=>y>=0&&y<height-55)
+  .map(y=>countFifty(pixels,width,height,y)).filter(value=>value!==null);
+ return counts.length>=2&&counts.every(value=>value===counts[0])?counts[0]:null;
+}
 function sample(){
  if(!guidePosition||video.readyState<2||video.currentTime===lastFrame)return;
  lastFrame=video.currentTime;
@@ -281,7 +290,7 @@ function sample(){
  const offset=Math.round(bw/6);
  const read=(left,width)=>guidedCount(context.getImageData(left,0,width,bh).data,width,bh,guide,Math.max(3,Math.round(width*.035)));
  // 100円は先にv21相当の中央範囲を使い、隣の列の影響を抑える。
- const n=activeCoin===100?read(offset,bw-2*offset)??read(0,bw):countFifty(context.getImageData(0,0,bw,bh).data,bw,bh,guide);
+ const n=activeCoin===100?read(offset,bw-2*offset)??read(0,bw):stableFifty(context.getImageData(0,0,bw,bh).data,bw,bh,guide);
  candidate=observe(n);
  commit.disabled=candidate===null;
  status.textContent=candidate===null?'判定中：ガイド内に硬貨列を入れて静止してください。':candidate+'枚（候補）';
