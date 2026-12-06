@@ -1,8 +1,8 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v20</title>
-<style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;max-height:60vh;object-fit:contain;background:#192333}.preview video{max-height:none}.guide{position:absolute;top:20%;left:36%;width:28%;height:72%;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}</style>
-<main><h1>レジカウンター v20 試験版</h1><section><h2>100円硬貨・1列</h2><p>一番上の硬貨を黄色の上線に合わせ、列の底まで枠に入れて静止してください。</p>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v21</title>
+<style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;height:auto;background:#192333}.guide{position:absolute;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}</style>
+<main><h1>レジカウンター v21 試験版</h1><section><h2>100円硬貨・1列</h2><p>映像で、数えたい100円硬貨列の一番上の硬貨の中央をタップしてください。黄色い枠に列の底まで入れて静止してください。</p>
 <button id="start">カメラを起動</button><button id="stop" disabled>停止</button>
-<div class="preview" id="preview" hidden><video id="video" playsinline muted autoplay></video><div class="guide"></div></div>
+<div class="preview" id="preview" hidden><video id="video" playsinline muted autoplay></video><div class="guide" id="guide" hidden></div></div>
 <p id="status" role="status">カメラ停止中</p><button id="commit" disabled>この枚数で確定</button><button id="empty">空（0枚）</button><p>確定枚数 <output id="confirmed">未確定</output></p></section>
 <section><h2>紙幣の枚数</h2><div id="notes"></div><details><summary>5円・1円を入力（通常は0枚）</summary><div id="small"></div></details><p>試験分の合計 <output id="total">—</output></p><small>100円1列・紙幣・5円・1円の入力分</small></section></main><script>
 function silverBounds(pixels,w,h){
@@ -146,7 +146,26 @@ function silverShoulderTop(pixels,w,bottom){
 }
 
 const by=id=>document.getElementById(id);
-const video=by('video'), status=by('status'), commit=by('commit');
+const video=by('video'), status=by('status'), commit=by('commit'), guideBox=by('guide');
+const guideWidth=.115, guideBottom=.975;
+let guidePosition=null;
+function selectGuide(x,y){
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>=guideBottom-.025)return false;
+ guidePosition={left:Math.max(0,Math.min(1-guideWidth,x-guideWidth/2)),top:y};
+ guideBox.style.left=100*guidePosition.left+'%';
+ guideBox.style.top=100*y+'%';
+ guideBox.style.width=100*guideWidth+'%';
+ guideBox.style.height=100*(guideBottom-y)+'%';
+ guideBox.hidden=false;
+ previous=candidate=null;streak=0;commit.disabled=true;
+ status.textContent='判定中：ガイド内に硬貨列を入れて静止してください。';
+ return true;
+}
+video.addEventListener('click',event=>{
+ if(!stream||video.readyState<2)return;
+ const rect=video.getBoundingClientRect();
+ selectGuide((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
+});
 const buffer=document.createElement('canvas'), context=buffer.getContext('2d',{willReadFrequently:true});
 let stream=null, timer=null, previous=null, streak=0, candidate=null, confirmed=null, generation=0, lastFrame=-1;
 const fields=[];
@@ -194,25 +213,27 @@ function observe(n){
  return streak>=3?n:null;
 }
 function sample(){
- if(video.readyState<2||video.currentTime===lastFrame)return;
+ if(!guidePosition||video.readyState<2||video.currentTime===lastFrame)return;
  lastFrame=video.currentTime;
  const fw=video.videoWidth,fh=video.videoHeight;
- const x=Math.round(fw*.36),y=Math.round(fh*.16),w=Math.round(fw*.28),h=Math.round(fh*.76);
+ const x=Math.round(fw*guidePosition.left),w=Math.round(fw*guideWidth);
+ const top=Math.round(fh*guidePosition.top),y=Math.max(0,top-Math.round(w*.16));
+ const h=Math.round(fh*guideBottom)-y;
  const scale=Math.min(1,260/w,850/h);
  const bw=Math.round(w*scale),bh=Math.round(h*scale);
  if(bw<35||bh<90)return;
  if(buffer.width!==bw||buffer.height!==bh){buffer.width=bw;buffer.height=bh;}
  context.drawImage(video,x,y,w,h,0,0,bw,bh);
- const guide=Math.round(fh*.04*scale);
+ const guide=Math.round((top-y)*bh/h);
  const n=guidedCount(context.getImageData(0,0,bw,bh).data,bw,bh,guide,Math.max(3,Math.round(bw*.035)));
  candidate=observe(n);
  commit.disabled=candidate===null;
- status.textContent=candidate===null?'判定中：上線と硬貨の上端を合わせて静止してください。':candidate+'枚（候補）';
+ status.textContent=candidate===null?'判定中：ガイド内に硬貨列を入れて静止してください。':candidate+'枚（候補）';
 }
 function stop(){
  generation++;clearInterval(timer);timer=null;
  if(stream)stream.getTracks().forEach(track=>track.stop());
- stream=null;video.srcObject=null;by('preview').hidden=true;
+ stream=null;video.srcObject=null;by('preview').hidden=true;guidePosition=null;guideBox.hidden=true;
  previous=candidate=null;streak=0;lastFrame=-1;commit.disabled=true;
  by('start').disabled=false;by('stop').disabled=true;status.textContent='カメラ停止中';
 }
@@ -223,7 +244,8 @@ by('start').onclick=async()=>{
   if(current!==generation){opened.getTracks().forEach(track=>track.stop());return;}
   stream=opened;video.srcObject=stream;by('preview').hidden=false;await video.play();
   if(current!==generation)return;
-  status.textContent='判定中';timer=setInterval(sample,330);
+  if(!guidePosition)status.textContent='数えたい列の一番上の硬貨をタップしてください。';
+  timer=setInterval(sample,330);
  }catch{
   if(current!==generation)return;
   stop();status.textContent='カメラを起動できません。HTTPSのページとカメラの許可を確認してください。';
