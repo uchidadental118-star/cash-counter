@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.31</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}#row-choice{background:#fff;padding:12px;margin:12px 0;border:1px solid #b5c9df}#row-choice article{margin:12px 0;padding-top:8px;border-top:1px solid #ddd}#row-choice canvas{width:100%;height:auto;touch-action:auto;display:block}#row-choice p{margin:4px 0}#live-frame{position:relative;background:#161b22}#live-stage{position:absolute;inset:0 0 auto;aspect-ratio:4/3}#live-video{display:block;width:100%;height:100%;object-fit:fill}#live-guide{position:absolute;pointer-events:none;border:3px solid #ffd652;box-sizing:border-box;box-shadow:0 0 0 200vmax #0005}#live-frame{overflow:hidden}#image-tabs button[aria-pressed="true"]{outline:3px solid #172d48;outline-offset:2px}#fields input:placeholder-shown{background:#fff2cf;border:1px solid #a97517}#fields input:focus{outline:2px solid #1d5b9c}button:disabled{opacity:.55}.signed-field{display:flex;align-items:center;gap:6px}.signed-field input{flex:1;min-width:0}.signed-field .sign{margin:0;padding:8px 12px}#totals-needed{color:#aa1717;font-weight:700}.result-group th{text-align:left;padding:9px 7px;background:#e2ebf2;color:#24364b}</style><h1>日計表読み取り Ver.0.4.31</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><label class="pick">保険種別表の画像を選択<input hidden type="file" accept="image/*" id="extra-file"></label><div><button id="guided-main" type="button">ガイド付き撮影</button><button id="guided-extra" type="button">保険種別表をガイド付き撮影</button></div>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日計表読み取り Ver.0.4.32</title><style>body{font:17px system-ui;background:#f1f4f7;color:#182333;margin:20px auto;max-width:850px;padding:0 14px}h1{font-size:25px}button,label.pick{display:inline-block;background:#246bb4;color:white;border:0;border-radius:8px;padding:13px;margin:4px;font:inherit;cursor:pointer}canvas{width:100%;background:white;touch-action:none}table{width:100%;border-collapse:collapse;background:white}td{padding:7px;border-bottom:1px solid #ddd}input{font:inherit;width:95%;box-sizing:border-box;padding:8px}small{color:#526070}pre{white-space:pre-wrap}#status{white-space:pre-wrap} .ok{color:#087443}.bad{color:#b32626}#numeric-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}#numeric-samples figure{margin:0;background:#fff;padding:4px}#numeric-samples canvas{display:block;width:auto;height:45px;max-width:100%;object-fit:contain;touch-action:auto}#row-choice{background:#fff;padding:12px;margin:12px 0;border:1px solid #b5c9df}#row-choice article{margin:12px 0;padding-top:8px;border-top:1px solid #ddd}#row-choice canvas{width:100%;height:auto;touch-action:auto;display:block}#row-choice p{margin:4px 0}#live-frame{position:relative;background:#161b22}#live-stage{position:absolute;inset:0 0 auto;aspect-ratio:4/3}#live-video{display:block;width:100%;height:100%;object-fit:fill}#live-guide{position:absolute;pointer-events:none;border:3px solid #ffd652;box-sizing:border-box;box-shadow:0 0 0 200vmax #0005}#live-frame{overflow:hidden}#image-tabs button[aria-pressed="true"]{outline:3px solid #172d48;outline-offset:2px}#fields input:placeholder-shown{background:#fff2cf;border:1px solid #a97517}#fields input:focus{outline:2px solid #1d5b9c}button:disabled{opacity:.55}.signed-field{display:flex;align-items:center;gap:6px}.signed-field input{flex:1;min-width:0}.signed-field .sign{margin:0;padding:8px 12px}#totals-needed{color:#aa1717;font-weight:700}.result-group th{text-align:left;padding:9px 7px;background:#e2ebf2;color:#24364b}</style><h1>日計表読み取り Ver.0.4.32</h1><p>撮影またはファイル選択 → 自動表検出 → 数字OCR → 確認・検算</p><label class="pick">PDF・画像選択<input hidden id="file" type="file" accept="application/pdf,image/*"></label><p id="status">日計表の合計欄があるページを選択してください。</p><button id="prev" hidden>前ページ</button><button id="next" hidden>次ページ</button><label class="pick">保険種別表の画像を選択<input hidden type="file" accept="image/*" id="extra-file"></label><div><button id="guided-main" type="button">ガイド付き撮影</button><button id="guided-extra" type="button">保険種別表をガイド付き撮影</button></div>
 <section id="live-panel" hidden><p id="guide-message"></p><div id="live-frame"><div id="live-stage"><video id="live-video" autoplay muted playsinline></video><div id="live-guide" aria-hidden="true"></div></div></div><button id="shutter" type="button" disabled>撮影</button><button id="close-camera" type="button">閉じる</button></section>
 <div id="image-tabs" hidden><button id="show-main" type="button">1枚目を見る</button><button id="show-extra" type="button">追加画像を見る</button></div><p id="preview-kind" hidden></p><canvas id="preview" hidden></canvas><p><small>通常は枠指定不要。日計表の集計部分を正面から大きく撮影してください。検出失敗時のみ範囲指定。</small></p><button id="reset">範囲解除</button><button id="run" disabled>読み取り開始</button><p id="progress" role="status"></p><p id="totals-needed" role="status" hidden></p><section id="row-choice" hidden aria-label="合計行の確認"></section><button id="share">検証結果を共有</button><p>未確認の欄は原本を見て手入力できます。入力すると検算が更新されます。</p><table id="fields"></table><div id="checks"></div><div id="zero-suggestion" hidden></div><details><summary>認識結果・信頼度（検証用）</summary><pre id="raw"></pre><div id="numeric-samples"></div></details><p><small>試験版：外部ライブラリと認識辞書の取得に通信が必要です。画像はブラウザ内で処理し、転記・保存は行いません。空欄は未確認です。</small></p><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script>
 const $=id=>document.getElementById(id), cv=$('preview'), ctx=cv.getContext('2d'), src=document.createElement('canvas');let pdf=null,page=1,rect=null,start=null,busy=false,worker=null;
@@ -392,7 +392,7 @@ function estimatedColumns(borders,w) {
   }
   return columns.every((x,i)=>i===0||x-columns[i-1]>span*.012)?columns:null;
 }
-function locate(g,relaxed=false) {
+function locate(g,relaxed=false,upperOnly=false) {
   const lines=centers(g.rows,relaxed?.21:.29);
   const candidates=[];
   for(let i=0;i+1<lines.length;i++){
@@ -426,10 +426,12 @@ function locate(g,relaxed=false) {
     const below=hasNextRow?next:z;
     const right=subtable(g,xs[11],Math.min(g.w,xs.at(-1)+margin),below+2,height,2,4);
     const left=subtable(g,Math.max(0,xs[0]-margin),xs[5]+margin,below+2,height,3,5);
-    if(!left&&!right||estimated&&(!left||!right||!hasNextRow))continue;
+    if(upperOnly){
+      if(!hasNextRow||xs.at(-1)-xs[0]<g.w*.60)continue;
+    }else if(!left&&!right||estimated&&(!left||!right||!hasNextRow))continue;
     const score=(left?2:0)+(right?2:0)+g.rows[b]+g.rows[z]+(hasNextRow && a===null && totalBorders.length===13 ? .50 : 0)
       -((left?.yy[0]??z)+(right?.yy[0]??z)-2*z)/height*.12;
-    candidates.push({a,b,z,xs,left,right,score,estimated,first:lines[0],visitEnd:hasNextRow?next:null});
+    candidates.push({a,b,z,xs,left,right,score,estimated,manualOnly:upperOnly,first:lines[0],visitEnd:hasNextRow?next:null});
   }
   return candidates.sort((a,b)=>b.score-a.score).slice(0,3);
 }
@@ -717,6 +719,17 @@ $('run').onclick=async()=>{
       }
     }
     if(!supplement&&!layouts.length){
+      for(const region of regions){
+        const scale=Math.min(1,1450/Math.max(region.width,region.height));
+        for(const angle of [0,-.6,.6,-1.25,1.25,-2,2,-3,3,-4,4]){
+          const preview=rotate(region,angle,scale);
+          const matches=locate(evidence(preview),true,true);
+          if(matches.length)layouts.push({angle,region,preview,matches,score:matches[0].score});
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+      }
+    }
+    if(!supplement&&!layouts.length){
       progress('集計欄を特定できません。枠には合計行、訪問（再掲）、左右の集計表を含めてください。');
       return;
     }
@@ -916,7 +929,7 @@ $('run').onclick=async()=>{
       sx=c.width/option.preview.width;
       sy=c.height/option.preview.height;
       for(const hit of option.matches){
-        if(hit.estimated)continue;
+        if(hit.estimated||hit.manualOnly)continue;
         const start=hit.xs[0], end=Math.round((hit.xs[0]+hit.xs[2])/2);
         const total=await label(start,end,hit.b,hit.z,'合計訪問再掲');
         let confirmed=/合計/.test(total);
@@ -940,7 +953,7 @@ $('run').onclick=async()=>{
         sx=c.width/option.preview.width;
         sy=c.height/option.preview.height;
         for(const hit of option.matches){
-          if(!hit.visitEnd||!hit.right||!hit.left||hit.left.yy.length<4||hit.left.xx.length<4)continue;
+          if(hit.manualOnly||!hit.visitEnd||!hit.right||!hit.left||hit.left.yy.length<4||hit.left.xx.length<4)continue;
           const {xx,yy}=hit.left;
           const upperPoints=(await readNumber(hit.xs[3],hit.xs[4],hit.b,hit.z)).value;
           const lowerPoints=(await readNumber(xx.at(-3),xx.at(-2),yy.at(-2),yy.at(-1))).value;
@@ -1084,5 +1097,5 @@ $('run').onclick=async()=>{
     check();
   }
 };
-$('share').onclick=async()=>{let t='日計表 Ver.0.4.31\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
+$('share').onclick=async()=>{let t='日計表 Ver.0.4.32\n'+fields.map(([id,label])=>label+': '+($(id).value||'未確認')).join('\n')+'\n'+$('checks').innerText+'\n'+$('raw').textContent;try{if(navigator.share)await navigator.share({text:t});else await navigator.clipboard.writeText(t)}catch(e){if(e.name!=='AbortError')progress('共有失敗：'+e.message)}};check();
 </script></html>
