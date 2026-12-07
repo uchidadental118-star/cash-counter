@@ -1,10 +1,18 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v25</title>
-<style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;height:auto;background:#192333}.guide{position:absolute;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}.center-line{position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed #fff;opacity:.8;pointer-events:none;filter:drop-shadow(0 0 2px #172332)}.center-line[hidden]{display:none} .preview:has(.guide:not([hidden])) .center-line{opacity:.33}</style>
-<main><h1>レジカウンター v25 試験版</h1><section><h2 id="step" aria-live="polite">500円</h2><p>500円 → 100円 → 50円 → 10円</p><p>iPadを縦に持ち、数えたい列の中央を白い線に合わせます。一番上の硬貨の上縁をタップし、列の底まで枠に入れてください。</p>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v26</title>
+<style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;height:auto;background:#192333}.guide{position:absolute;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}.center-line{position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed #fff;opacity:.8;pointer-events:none;filter:drop-shadow(0 0 2px #172332)}.center-line[hidden]{display:none} .preview:has(.guide:not([hidden])) .center-line{opacity:.33}main{max-width:none}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.layout section{min-width:0;margin:0;padding:12px}.preview canvas{display:block;width:100%;height:auto}.preview video{display:none}.current,#step{color:#b01924;font-weight:800}#step{font-size:clamp(1.25rem,3vw,2rem);margin:.3em 0}#sequence{color:#111}input{max-width:47%;box-sizing:border-box}#balance{white-space:pre-line;overflow-wrap:anywhere}button{min-height:40px}</style>
+<main><h1>レジカウンター v26 試験版</h1><div class="layout"><section>
+<h2>紙幣の枚数</h2><div id="notes"></div><h2>硬貨の枚数</h2><output id="confirmed">未確認</output>
+<details><summary>5円・1円を入力（通常は0枚）</summary><div id="small"></div></details>
+<p><span id="totalLabel">暫定合計</span> <output id="total">—</output></p>
+<button id="finish">読取・入力完了</button><p id="balance" role="status"></p>
+<button id="restart">硬貨を最初から数える</button>
+</section><section><p id="sequence"></p>
 <button id="start">カメラを起動</button><button id="stop" disabled>停止</button>
-<div class="preview" id="preview" hidden><video id="video" playsinline muted autoplay></video><div class="center-line" aria-hidden="true"></div><div class="guide" id="guide" hidden></div></div>
-<p id="status" role="status">カメラ停止中</p><button id="commit" disabled>この枚数で確定</button><button id="empty">空（0枚）</button><button id="skip" hidden></button><button id="restart" type="button">硬貨を最初から数える</button><p>確定枚数 <output id="confirmed">未確定</output></p></section>
-<section><h2>紙幣の枚数</h2><div id="notes"></div><details><summary>5円・1円を入力（通常は0枚）</summary><div id="small"></div></details><p>試験分の合計 <output id="total">—</output></p><small>確定済みの硬貨と、紙幣・5円・1円の入力分</small></section></main><script>
+<p>白線に列を合わせ、一番上の硬貨をタップ</p><div>いま読む硬貨</div><h2 id="step" aria-live="polite">500円</h2>
+<div class="preview" id="preview" hidden><video id="video" playsinline muted autoplay></video><canvas id="live" aria-label="カメラ映像"></canvas><div class="center-line" aria-hidden="true"></div><div class="guide" id="guide" hidden></div></div>
+<p id="status" role="status">カメラ停止中</p>
+<button id="commit" disabled>この枚数で確定</button><button id="empty">空（0枚）</button><button id="skip">スキップ</button><button id="noLane" hidden></button>
+</section></div></main><script>
 function copperBounds(pixels,w,h){
  const left=Math.floor(w*.28),right=Math.ceil(w*.72);
  const rows=Array.from({length:h},(_,y)=>{
@@ -60,10 +68,10 @@ function countFiveHundred(d,w,h,guide){
  for(let j=1;j<h-1;j++)if(!mask[j]&&mask[j-1]&&mask[j+1])mask[j]=true;
  let runs=[];for(let j=0;j<h;){if(!mask[j]){j++;continue;}let s=j;while(j<h&&mask[j])j++;runs.push([s,j-1]);}
  // 下端近傍に接続する候補だけ採用。上方の独立した目盛りを排除。
- runs=runs.filter(v=>v[1]>=h-1-Math.max(8,Math.round(w*.25)) && v[1]-v[0]>=3);
- runs.sort((a,b)=>b[1]-a[1] || (b[1]-b[0])-(a[1]-a[0]));
+ runs=runs.filter(v=>Math.abs(v[0]-guide)<=Math.max(6,w*.09)&&v[1]-v[0]>=Math.max(4,w*.035));
+ runs.sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]));
  if(!runs.length)return {n:null,lines:[],message:'硬貨領域を確認できません（空欄または認識不能）'};
- let [top,bot]=runs[0];if(Math.abs(top-guide)>Math.max(4,w*.075)||bot-top<3)return {n:null,lines:[],message:'硬貨領域が小さすぎます'};
+ let [top,bot]=runs[0];if(Math.abs(top-guide)>Math.max(6,w*.09)||bot-top<3)return {n:null,lines:[],message:'硬貨領域が小さすぎます'};
  // 中央部の輝度プロファイルで内部境界を検出。
  const a=Math.floor(w*.35),b=Math.ceil(w*.70),p=[];
  for(let j=0;j<h;j++){let s=0;for(let i=a;i<b;i++){let k=(j*w+i)*4;s+=.299*d[k]+.587*d[k+1]+.114*d[k+2];}p.push(s/(b-a));}
@@ -72,6 +80,11 @@ function countFiveHundred(d,w,h,guide){
  let peaks=[];for(let j=top+margin;j<=bot-margin;j++){if(q[j]>q[j-1]||q[j]>=q[j+1])continue;let l=q[j],rr=q[j];for(let k=1;k<=span;k++){if(j-k>=top)l=Math.max(l,q[j-k]);if(j+k<=bot)rr=Math.max(rr,q[j+k]);}let strength=Math.min(l,rr)-q[j];if(strength>=4)peaks.push({j,strength});}
  peaks.sort((a,b)=>b.strength-a.strength);let selected=[];for(const v of peaks)if(selected.every(z=>Math.abs(z-v.j)>=gap))selected.push(v.j);selected.sort((a,b)=>a-b);
  selected=removeBottomRim(selected,top,bot,top===0||bot===h-1);
+ if(selected.length>=4){
+  const gaps=selected.slice(1).map((line,i)=>line-selected[i]);
+  const sorted=gaps.slice().sort((a,b)=>a-b),pitch=sorted[Math.floor(sorted.length/2)];
+  if(gaps.some(n=>n>pitch*1.65||n<pitch*.58))return null;
+ }
  return {n:selected.length+1,lines:selected.map(j=>y+j),top:y+top,bot:y+bot,message:'青枠＝硬貨領域候補・緑線＝内部境界。実物と照合してください'};
 }
 
@@ -217,16 +230,32 @@ function silverShoulderTop(pixels,w,bottom){
 
 const by=id=>document.getElementById(id);
 const video=by('video'), status=by('status'), commit=by('commit'), guideBox=by('guide');
-const guideBottom=.975;
+const live=by('live'), liveContext=live.getContext('2d');
+let animation=0;
+function previewGeometry(){
+ const width=video.videoWidth,height=video.videoHeight;
+ return {width,height,x:width*.25,y:height*.25,w:width*.50,h:height*.75};
+}
+function paintLive(){
+ if(!stream)return;
+ if(video.readyState>=2&&video.videoWidth&&video.videoHeight){
+  const g=previewGeometry(), w=Math.round(g.w),h=Math.round(g.h);
+  if(live.width!==w||live.height!==h){live.width=w;live.height=h;}
+  liveContext.drawImage(video,g.x,g.y,g.w,g.h,0,0,w,h);
+ }
+ animation=requestAnimationFrame(paintLive);
+}
+
+const guideBottom=(.975-.25)/.75;
 const widths={500:.204,100:.1725,50:.1725,10:.181};
 const steps=[[500,1],[100,1],[100,2],[50,1],[10,1],[10,2],[10,3]];
 const confirmed=new Map();
-let step=0,activeCoin=500,guideWidth=widths[500];
+let step=0,activeCoin=500,guideWidth=widths[500]*2;
 function advance(count,skip=false){
  const [coin,lane]=steps[step];
  if(!skip)confirmed.set(step,count);
  if(skip&&coin===10&&lane===2)step=steps.length;
- else if(coin===10&&lane===2&&confirmed.get(4)+confirmed.get(5)!==100)step=steps.length;
+ else if(coin===10&&lane===2&&Number.isInteger(confirmed.get(4))&&Number.isInteger(confirmed.get(5))&&confirmed.get(4)+confirmed.get(5)!==100)step=steps.length;
  else step++;
  syncStep();
 }
@@ -234,12 +263,14 @@ function syncStep(){
  clearGuide();
  const current=steps[step];
  by('empty').disabled=!current;
- by('skip').hidden=![2,5,6].includes(step);
- by('skip').textContent=step===6?'3列目なし':'1列のみ';
+ by('skip').disabled=!current;
+ by('noLane').hidden=![2,5,6].includes(step);
+ by('noLane').textContent=step===6?'3列目なし':'1列のみ';
  by('step').textContent=current?current[0]+'円'+([100,10].includes(current[0])?'・'+current[1]+'列目':''):'硬貨の確認完了';
+ by('sequence').innerHTML=[500,100,50,10].map(coin=>current?.[0]===coin?'<strong class="current">'+coin+'円</strong>':coin+'円').join(' → ');
  if(current){
-  activeCoin=current[0];guideWidth=widths[activeCoin];
-  if(step===6)status.textContent='10円が2列で100枚です。3列目を数えるか「3列目なし」を選んでください。';
+  activeCoin=current[0];guideWidth=widths[activeCoin]*2;
+  if(step===6)status.textContent='3列目を数えるか「3列目なし」を選んでください。';
  }else{if(stream)stop();status.textContent='硬貨の確認が完了しました。紙幣などを入力してください。';}
  update();
 }
@@ -247,7 +278,7 @@ let guidePosition=null;
 function clearGuide(){
  guidePosition=null;guideBox.hidden=true;
  previous=candidate=null;streak=0;lastFrame=-1;commit.disabled=true;
- if(stream)status.textContent='数えたい列の一番上の硬貨をタップしてください。';
+ status.textContent=stream?'数えたい列の一番上の硬貨をタップしてください。':'カメラ停止中';
 }
 function selectGuide(x,y){
  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>=guideBottom-.025)return false;
@@ -264,15 +295,15 @@ function selectGuide(x,y){
  status.textContent='判定中：ガイド内に硬貨列を入れて静止してください。';
  return true;
 }
-video.addEventListener('click',event=>{
+live.addEventListener('click',event=>{
  if(!steps[step]||!stream||video.readyState<2)return;
- const rect=video.getBoundingClientRect();
+ const rect=live.getBoundingClientRect();
  selectGuide((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
 });
 const buffer=document.createElement('canvas'), context=buffer.getContext('2d',{willReadFrequently:true});
 let stream=null, timer=null, previous=null, streak=0, candidate=null, generation=0, lastFrame=-1;
 const fields=[];
-for(const [group,values] of [['notes',[10000,5000,2000,1000]],['small',[5,1]]]){
+for(const [group,values] of [['notes',[10000,5000,1000]],['small',[5,1]]]){
  for(const value of values){
   const label=document.createElement('label');
   label.append(value.toLocaleString('ja-JP')+'円');
@@ -282,12 +313,46 @@ for(const [group,values] of [['notes',[10000,5000,2000,1000]],['small',[5,1]]]){
   input.addEventListener('input',update);
  }
 }
+function totalAmount(){
+ const coins=[...confirmed].reduce((amount,[index,count])=>amount+steps[index][0]*(count??0),0);
+ return fields.reduce((amount,[value,input])=>amount+value*(input.valueAsNumber||0),coins);
+}
+function pending(){
+ return step<steps.length||[...confirmed.values()].includes(undefined);
+}
 function update(){
  const valid=fields.every(([,input])=>input.validity.valid);
- const sum=fields.reduce((amount,[value,input])=>amount+value*(input.valueAsNumber||0),[...confirmed].reduce((amount,[index,count])=>amount+steps[index][0]*count,0));
- by('confirmed').textContent=[500,100,50,10].map(coin=>{const lanes=steps.flatMap(([value],i)=>value===coin&&confirmed.has(i)?[confirmed.get(i)]:[]);return coin+'円 '+(lanes.length?lanes.reduce((a,b)=>a+b,0)+'枚'+(lanes.length>1?'（'+lanes.join('＋')+'）':''):'未確定');}).join(' ／ ');
- by('total').textContent=valid?sum.toLocaleString('ja-JP')+'円':'枚数を0〜9999の整数で入力';
+ by('confirmed').textContent=[500,100,50,10].map(coin=>{
+  const lanes=steps.flatMap(([value],i)=>value===coin&&confirmed.has(i)?[confirmed.get(i)]:[]);
+  const known=lanes.filter(Number.isInteger);
+  const count=known.reduce((a,b)=>a+b,0);
+  return coin+'円 '+(known.length?count+'枚':'未確認')+(lanes.length>1?'（'+lanes.map(n=>n===undefined?'未確認':n).join('＋')+'）':'');
+ }).join(' ／ ');
+ by('totalLabel').textContent=pending()?'暫定合計':'合計';
+ by('total').textContent=valid?totalAmount().toLocaleString('ja-JP')+'円':'枚数を0〜9999の整数で入力';
+ by('balance').textContent='';
 }
+function explainDifference(diff){
+ const values=[10000,5000,1000,500,100,50,10,5,1], options=[];
+ const label=(v,n)=>v+'円を'+Math.abs(n)+'枚'+(n>0?'多く':'少なく');
+ for(const v of values){
+  const n=diff/v;
+  if(Number.isInteger(n)&&Math.abs(n)<=10)options.push({size:Math.abs(n),text:label(v,n)});
+ }
+ for(let i=0;i<values.length;i++)for(let j=i+1;j<values.length;j++)for(const n of [-2,-1,1,2]){
+  const m=(diff-n*values[i])/values[j];
+  if(Number.isInteger(m)&&m!==0&&Math.abs(m)<=2)options.push({size:Math.abs(n)+Math.abs(m),text:label(values[i],n)+'、'+label(values[j],m)});
+ }
+ return options.sort((a,b)=>a.size-b.size).slice(0,3).map(o=>o.text).join(' ／ ');
+}
+by('finish').onclick=()=>{
+ if(!fields.every(([,input])=>input.validity.valid)){by('balance').textContent='無効な枚数を修正してください。';return;}
+ const diff=totalAmount()-100000;
+ const difference=diff===0?'10万円と一致':Math.abs(diff).toLocaleString('ja-JP')+'円'+(diff>0?'過剰':'不足');
+ const suggestions=diff===0?'':explainDifference(diff);
+ by('balance').textContent=pending()?'未確認の硬貨があります。確認済み分は'+totalAmount().toLocaleString('ja-JP')+'円です。':
+  diff===0?'100,000円ちょうどです。':difference+(suggestions?'\n再確認候補 '+suggestions:'');
+};
 function guidedCount(pixels,w,h,guide,tolerance){
  const start=Math.max(0,guide-tolerance);
  const bounds=silverBounds(pixels.subarray(start*w*4),w,h-start);
@@ -368,6 +433,7 @@ function stableFifty(pixels,width,height,top){
 function countTen(pixels,w,h,top){
  const bounds=copperBounds(pixels,w,h);
  if(!bounds||Math.abs(bounds[0]-top)>Math.max(5,w*.06)||bounds[1]>=h-2)return null;
+ top=bounds[0];
  const end=bounds[1];
  const gray=Float32Array.from({length:w*(end-top)},(_,i)=>{
   const p=(top*w+i)*4;
@@ -378,11 +444,11 @@ function countTen(pixels,w,h,top){
 function sample(){
  if(!steps[step]||!guidePosition||video.readyState<2||video.currentTime===lastFrame)return;
  lastFrame=video.currentTime;
- const fw=video.videoWidth,fh=video.videoHeight;
- const x=Math.round(fw*guidePosition.left),w=Math.round(fw*guideWidth);
- const top=Math.round(fh*guidePosition.top),y=Math.max(0,top-Math.round(w*.16));
- const h=Math.round(fh*guideBottom)-y;
- const scale=Math.min(1,260/w,850/h);
+ const g=previewGeometry();
+ const x=Math.round(g.x+g.w*guidePosition.left),w=Math.round(g.w*guideWidth);
+ const top=Math.round(g.y+g.h*guidePosition.top),y=Math.max(Math.round(g.y),top-Math.round(w*.16));
+ const h=Math.round(g.y+g.h*guideBottom)-y;
+ const scale=Math.min(1,320/w,1100/h);
  const bw=Math.round(w*scale),bh=Math.round(h*scale);
  if(bw<35||bh<90)return;
  if(buffer.width!==bw||buffer.height!==bh){buffer.width=bw;buffer.height=bh;}
@@ -404,7 +470,7 @@ function sample(){
  status.textContent=candidate===null?'判定中：ガイド内に硬貨列を入れて静止してください。':candidate+'枚（候補）';
 }
 function stop(){
- generation++;clearInterval(timer);timer=null;
+ generation++;cancelAnimationFrame(animation);clearInterval(timer);timer=null;
  if(stream)stream.getTracks().forEach(track=>track.stop());
  stream=null;video.srcObject=null;by('preview').hidden=true;guidePosition=null;guideBox.hidden=true;
  previous=candidate=null;streak=0;lastFrame=-1;commit.disabled=true;
@@ -418,7 +484,7 @@ by('start').onclick=async()=>{
   stream=opened;video.srcObject=stream;by('preview').hidden=false;await video.play();
   if(current!==generation)return;
   if(!guidePosition)status.textContent='数えたい列の一番上の硬貨をタップしてください。';
-  timer=setInterval(sample,330);
+  paintLive();timer=setInterval(sample,330);
  }catch{
   if(current!==generation)return;
   stop();status.textContent='カメラを起動できません。HTTPSのページとカメラの許可を確認してください。';
@@ -428,7 +494,8 @@ by('stop').onclick=stop;
 window.addEventListener('pagehide',stop);
 commit.onclick=()=>{if(steps[step]&&candidate!==null)advance(candidate);};
 by('empty').onclick=()=>{if(steps[step])advance(0);};
-by('skip').onclick=()=>{if([2,5,6].includes(step))advance(0,true);};
+by('skip').onclick=()=>{if(steps[step])advance(undefined);};
+by('noLane').onclick=()=>{if([2,5,6].includes(step))advance(0,true);};
 by('restart').onclick=()=>{confirmed.clear();step=0;syncStep();};
 syncStep();
 </script></html>
