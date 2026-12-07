@@ -1,7 +1,7 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v26</title>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>レジカウンター v29</title>
 <style>body{margin:auto;max-width:760px;padding:18px;font:17px system-ui;color:#152238;background:#f2f6fa}section{background:white;padding:16px;margin:14px 0;border-radius:12px}h1{font-size:1.5rem}h2{font-size:1.2rem}button,input{font:inherit;padding:8px}button{border:1px solid #7290ac;border-radius:8px;margin:3px;background:#e8f2fe;color:#152238}button:disabled{opacity:.5}.preview{position:relative;margin:12px auto;max-width:560px}.preview video{display:block;width:100%;height:auto;background:#192333}.guide{position:absolute;box-sizing:border-box;border:2px solid #ffdc5a;border-top:4px solid #ffdc5a;pointer-events:none}label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}input{width:6em}summary{cursor:pointer}output{font-weight:bold}.center-line{position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed #fff;opacity:.8;pointer-events:none;filter:drop-shadow(0 0 2px #172332)}.center-line[hidden]{display:none} .preview:has(.guide:not([hidden])) .center-line{opacity:.33}main{max-width:none}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.layout section{min-width:0;margin:0;padding:12px}.preview canvas{display:block;width:100%;height:auto}.preview video{display:none}.current,#step{color:#b01924;font-weight:800}#step{font-size:clamp(1.25rem,3vw,2rem);margin:.3em 0}#sequence{color:#111}input{max-width:47%;box-sizing:border-box}#balance{white-space:pre-line;overflow-wrap:anywhere}button{min-height:40px}</style>
-<main><h1>レジカウンター v26 試験版</h1><div class="layout"><section>
-<h2>紙幣の枚数</h2><div id="notes"></div><h2>硬貨の枚数</h2><output id="confirmed">未確認</output>
+<main><h1>レジカウンター v29 試験版</h1><div class="layout"><section>
+<h2>紙幣の枚数</h2><div id="notes"></div><h2>硬貨の枚数</h2><div id="coins"></div>
 <details><summary>5円・1円を入力（通常は0枚）</summary><div id="small"></div></details>
 <p><span id="totalLabel">暫定合計</span> <output id="total">—</output></p>
 <button id="finish">読取・入力完了</button><p id="balance" role="status"></p>
@@ -303,33 +303,50 @@ live.addEventListener('click',event=>{
 const buffer=document.createElement('canvas'), context=buffer.getContext('2d',{willReadFrequently:true});
 let stream=null, timer=null, previous=null, streak=0, candidate=null, generation=0, lastFrame=-1;
 const fields=[];
-for(const [group,values] of [['notes',[10000,5000,1000]],['small',[5,1]]]){
+const coinInputs=new Map();
+for(const [group,values] of [['notes',[10000,5000,1000]],['coins',[500,100,50,10]],['small',[5,1]]]){
  for(const value of values){
   const label=document.createElement('label');
   label.append(value.toLocaleString('ja-JP')+'円');
   const input=document.createElement('input');
-  Object.assign(input,{type:'number',inputMode:'numeric',min:'0',step:'1',max:'9999',value:'0'});
-  label.append(input);by(group).append(label);fields.push([value,input]);
-  input.addEventListener('input',update);
+  Object.assign(input,{type:'number',inputMode:'numeric',min:'0',step:'1',max:'9999',value:group==='small'?'0':'',placeholder:'未入力'});
+  label.append(input);by(group).append(label);
+  if(group==='coins'){
+   const detail=document.createElement('small');
+   by(group).append(detail);
+   coinInputs.set(value,{input,detail,manual:false});
+   input.addEventListener('input',()=>{
+    coinInputs.get(value).manual=input.value!==''||input.validity.badInput;
+    update();
+   });
+  }else{
+   fields.push([value,input]);input.addEventListener('input',update);
+  }
  }
 }
+function validInputs(){
+ return [...fields.map(([,input])=>input),...[...coinInputs.values()].map(x=>x.input)].every(input=>input.validity.valid);
+}
 function totalAmount(){
- const coins=[...confirmed].reduce((amount,[index,count])=>amount+steps[index][0]*(count??0),0);
- return fields.reduce((amount,[value,input])=>amount+value*(input.valueAsNumber||0),coins);
+ return [...fields,...[...coinInputs].map(([value,entry])=>[value,entry.input])]
+  .reduce((amount,[value,input])=>amount+value*(input.valueAsNumber||0),0);
 }
 function pending(){
- return step<steps.length||[...confirmed.values()].includes(undefined);
+ return fields.some(([value,input])=>value>=1000&&input.value==='')||
+  [...coinInputs.values()].some(({input,complete,manual})=>input.value===''||(!manual&&!complete));
 }
 function update(){
- const valid=fields.every(([,input])=>input.validity.valid);
- by('confirmed').textContent=[500,100,50,10].map(coin=>{
+ for(const [coin,entry] of coinInputs){
   const lanes=steps.flatMap(([value],i)=>value===coin&&confirmed.has(i)?[confirmed.get(i)]:[]);
   const known=lanes.filter(Number.isInteger);
-  const count=known.reduce((a,b)=>a+b,0);
-  return coin+'円 '+(known.length?count+'枚':'未確認')+(lanes.length>1?'（'+lanes.map(n=>n===undefined?'未確認':n).join('＋')+'）':'');
- }).join(' ／ ');
+  const remaining=steps.slice(step).some(([value])=>value===coin);
+  entry.complete=!remaining&&lanes.length>0&&known.length===lanes.length;
+  if(!entry.manual)entry.input.value=known.length?String(known.reduce((a,b)=>a+b,0)):'';
+  entry.detail.textContent=entry.manual?'手入力した金種合計（空欄で読取結果に戻る）':
+   lanes.length?'読取 '+lanes.map(n=>n===undefined?'未確認':n+'枚').join(' ＋ ')+(entry.complete?'':'・暫定'):'';
+ }
  by('totalLabel').textContent=pending()?'暫定合計':'合計';
- by('total').textContent=valid?totalAmount().toLocaleString('ja-JP')+'円':'枚数を0〜9999の整数で入力';
+ by('total').textContent=validInputs()?totalAmount().toLocaleString('ja-JP')+'円':'枚数を0〜9999の整数で入力';
  by('balance').textContent='';
 }
 function explainDifference(diff){
@@ -346,11 +363,11 @@ function explainDifference(diff){
  return options.sort((a,b)=>a.size-b.size).slice(0,3).map(o=>o.text).join(' ／ ');
 }
 by('finish').onclick=()=>{
- if(!fields.every(([,input])=>input.validity.valid)){by('balance').textContent='無効な枚数を修正してください。';return;}
+ if(!validInputs()){by('balance').textContent='無効な枚数を修正してください。';return;}
  const diff=totalAmount()-100000;
  const difference=diff===0?'10万円と一致':Math.abs(diff).toLocaleString('ja-JP')+'円'+(diff>0?'過剰':'不足');
  const suggestions=diff===0?'':explainDifference(diff);
- by('balance').textContent=pending()?'未確認の硬貨があります。確認済み分は'+totalAmount().toLocaleString('ja-JP')+'円です。':
+ by('balance').textContent=pending()?'未入力または未確認の金種があります。確認済み分は'+totalAmount().toLocaleString('ja-JP')+'円です。':
   diff===0?'100,000円ちょうどです。':difference+(suggestions?'\n再確認候補 '+suggestions:'');
 };
 function guidedCount(pixels,w,h,guide,tolerance){
@@ -426,9 +443,13 @@ function countFifty(pixels,w,h,guide){
 
 function stableFifty(pixels,width,height,top){
  const step=Math.max(2,Math.round(width*.012));
- const counts=[top-step,top,top+step].filter(y=>y>=0&&y<height-55)
-  .map(y=>countFifty(pixels,width,height,y)).filter(value=>value!==null);
- return counts.length>=2&&counts.every(value=>value===counts[0])?counts[0]:null;
+ const read=y=>y>=0&&y<height-55?countFifty(pixels,width,height,y):null;
+ const center=read(top),above=read(top-step),below=read(top+step);
+ const counts=[above,center,below].filter(n=>n!==null);
+ if(counts.length>=2&&counts.every(n=>n===counts[0]))return counts[0];
+ // 上端より下を読むと、先頭の反射が1つ欠けることがある。
+ if(center!==null&&above===center&&below===center-1&&read(top-step*2)===center)return center;
+ return null;
 }
 function countTen(pixels,w,h,top){
  const bounds=copperBounds(pixels,w,h);
@@ -440,6 +461,26 @@ function countTen(pixels,w,h,top){
   return .299*pixels[p]+.587*pixels[p+1]+.114*pixels[p+2];
  });
  return trace(gray,w,end-top,false).count;
+}
+function countCopperGuided(pixels,w,h,guide,coin){
+ const read=(data,width,top)=>coin===500
+  ?countFiveHundred(data,width,h,top)?.n??null
+  :countTen(data,width,h,top);
+ const direct=read(pixels,w,guide);
+ if(direct!==null)return direct;
+ const shift=Math.max(3,Math.round(w*.045));
+ const tops=[guide-shift,guide+shift,guide-2*shift,guide+2*shift].filter(y=>y>=0&&y<h);
+ const recover=(data,width)=>tops.map(top=>read(data,width,top)).filter(n=>n!==null);
+ let alternatives=recover(pixels,w);
+ if(alternatives.length<2){
+  const margin=Math.round(w*.10),inner=w-2*margin;
+  if(inner>=35){
+   const central=new Uint8ClampedArray(inner*h*4);
+   for(let y=0;y<h;y++)central.set(pixels.subarray(4*(y*w+margin),4*(y*w+w-margin)),y*inner*4);
+   alternatives=alternatives.concat(recover(central,inner));
+  }
+ }
+ return alternatives.length>=2&&alternatives.every(n=>n===alternatives[0])?alternatives[0]:null;
 }
 function sample(){
  if(!steps[step]||!guidePosition||video.readyState<2||video.currentTime===lastFrame)return;
@@ -461,9 +502,8 @@ function sample(){
  if(activeCoin===100)n=read(offset,bw-2*offset)??read(0,bw);
  else {
   const pixels=context.getImageData(0,0,bw,bh).data;
-  if(activeCoin===500)n=countFiveHundred(pixels,bw,bh,guide)?.n??null;
-  else if(activeCoin===50)n=stableFifty(pixels,bw,bh,guide);
-  else n=countTen(pixels,bw,bh,guide);
+  if(activeCoin===50)n=stableFifty(pixels,bw,bh,guide);
+  else n=countCopperGuided(pixels,bw,bh,guide,activeCoin);
  }
  candidate=observe(n);
  commit.disabled=candidate===null;
@@ -496,6 +536,6 @@ commit.onclick=()=>{if(steps[step]&&candidate!==null)advance(candidate);};
 by('empty').onclick=()=>{if(steps[step])advance(0);};
 by('skip').onclick=()=>{if(steps[step])advance(undefined);};
 by('noLane').onclick=()=>{if([2,5,6].includes(step))advance(0,true);};
-by('restart').onclick=()=>{confirmed.clear();step=0;syncStep();};
+by('restart').onclick=()=>{confirmed.clear();for(const entry of coinInputs.values())entry.manual=false;step=0;syncStep();};
 syncStep();
 </script></html>
